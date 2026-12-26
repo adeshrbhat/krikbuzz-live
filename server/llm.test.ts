@@ -34,6 +34,16 @@ test('requires a boolean verdict and falls back to the word list on provider fai
   expect(request).toHaveBeenCalledTimes(2);
 });
 
+test('keeps Flash-Lite moderation within the free project request limit', async () => {
+  const request = vi.fn<typeof fetch>().mockImplementation(async () =>
+    Response.json({ candidates: [{ content: { parts: [{ text: '{"abusive":true}' }] } }] }));
+  const llm = createLlm({ GEMINI_API_KEY: env.GEMINI_API_KEY, GEMINI_MODEL: env.GEMINI_MODEL }, request);
+
+  for (let i = 0; i < 15; i++) await expect(isAbusive('Provider example', llm)).resolves.toBe(true);
+  await expect(isAbusive('Provider example over the limit', llm)).resolves.toBe(false);
+  expect(request).toHaveBeenCalledTimes(15);
+});
+
 test('aborts stalled requests and gives the backup the rest of one deadline', async () => {
   const signals: AbortSignal[] = [];
   const request = vi.fn<typeof fetch>(async (_url, options) => {

@@ -18,6 +18,8 @@ export function createLlm(env: NodeJS.ProcessEnv, request = fetch): Llm {
   const geminiKey = env.GEMINI_API_KEY;
   const groqMinute = createRateLimiter(10, 60_000);
   const groqDay = createRateLimiter(100, 86_400_000);
+  const geminiMinute = createRateLimiter(15, 60_000);
+  const geminiDay = createRateLimiter(500, 86_400_000);
   const providers: Provider[] = [];
 
   if (groqModel && groqKey) providers.push({
@@ -48,6 +50,7 @@ export function createLlm(env: NodeJS.ProcessEnv, request = fetch): Llm {
       const data: { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] } = await response.json();
       return data.candidates?.[0]?.content?.parts?.filter(({ thought }) => !thought).map(({ text }) => text).join('');
     },
+    limited: () => geminiModel === 'gemini-3.5-flash-lite' && (geminiMinute('gemini') > 0 || geminiDay('gemini') > 0),
     retryAt: 0,
   });
 
