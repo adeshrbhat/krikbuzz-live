@@ -6,7 +6,7 @@
 | 2 | Simulator, scorecard, matches and balls API | Complete and verified |
 | 3 | WebSocket hub, replay, live UI, load test | Complete and verified |
 | 4 | Auth and roles | Complete and verified |
-| 5 | Predictions and leaderboard | In progress |
+| 5 | Predictions and leaderboard | Complete and verified |
 | 6 | Chat and moderation | Pending |
 | 7 | Commentary and Ask the match | Pending |
 | 8 | UI polish, accessibility, integration tests, docs, live load test | Pending |
@@ -62,7 +62,9 @@ All 14 tests and the production build passed. On Render, the admin signed in at 
 - [x] Add the public leaderboard, live updates, and prediction card.
 - [x] Verify API errors, extras, partial overs, voided picks, settlement rollback, and live delivery locally.
 - [x] Apply the scoped Supabase migration and verify the runtime permissions.
-- [ ] Verify deployed predictions and leaderboard at 360 px.
+- [x] Verify deployed predictions and leaderboard at 360 px.
+
+All 18 tests and the production build passed on Node.js 26.15.1. The restricted database role passed insert, settlement, and leaderboard checks. Render deployed `b568dbd`. At 360 px, a test fan submitted a pick by keyboard, received 10 points in the live leaderboard without reloading, and stayed visible in the public standings after logout. [Phase 5 CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51968890651)
 
 ## Contract assumptions for later phases
 
