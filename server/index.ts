@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { Pool } from 'pg';
 import { createApp } from './app.ts';
 import { seedAdmin } from './auth.ts';
+import { createLlm } from './llm.ts';
 import { listBalls } from './matches.ts';
 import { createSimulator } from './simulator.ts';
 import { attachBallHub } from './websocket.ts';
@@ -25,6 +26,7 @@ const simulator = createSimulator(pool, (ball, leaderboard) => {
 });
 server.on('request', createApp(pool, {
   jwtSecret, advance: simulator.advance, enqueue: simulator.enqueue, behindRenderProxy: process.env.RENDER === 'true',
+  llm: createLlm(process.env), publishChat: hub.publishChat,
 }));
 server.listen(port, '0.0.0.0', () => {
   console.log(`Krikbuzz Live listening on port ${port}`);

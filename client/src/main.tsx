@@ -5,6 +5,7 @@ import type { Ball } from '../../shared/cricket.ts';
 import { nextPredictionTarget } from '../../shared/predictions.ts';
 import { computeScorecard } from '../../shared/scorecard.ts';
 import { Account } from './account.tsx';
+import { Chat } from './chat.tsx';
 import { useLiveMatch } from './live-match.ts';
 import { Leaderboard, PredictionChoices } from './predictions.tsx';
 import './styles.css';
@@ -19,7 +20,7 @@ function describeBall(ball: Ball) {
 
 function App() {
   const [session, setSession] = useState<AuthResponse>();
-  const { snapshot, connection, leaderboard } = useLiveMatch();
+  const { snapshot, connection, leaderboard, chat, receiveChat } = useLiveMatch();
   const scorecard = snapshot && computeScorecard(snapshot.balls);
   const latest = snapshot?.balls.at(-1);
   const target = scorecard && nextPredictionTarget(latest, scorecard);
@@ -90,6 +91,9 @@ function App() {
         </section>
         <Leaderboard {...leaderboard} />
       </div>
+
+      <Chat key={session?.user.id} {...chat} session={session?.token} receive={receiveChat}
+        sessionExpired={(token) => setSession((current) => current?.token === token ? undefined : current)} />
 
       {snapshot && (
         <section aria-labelledby="latest-deliveries">

@@ -1,10 +1,19 @@
 import { useEffect, useState } from 'react';
 import type { Ball, BallMessage, BallsResponse, MatchesResponse } from '../../shared/cricket.ts';
+import { chatHistorySize } from '../../shared/chat.ts';
+import type { ChatEvent, ChatMessage, ChatResponse } from '../../shared/chat.ts';
 import type { LeaderboardMessage, LeaderboardResponse } from '../../shared/predictions.ts';
 
 type Snapshot = { match: MatchesResponse['matches'][number]; balls: Ball[] };
 type Connection = 'Connecting' | 'Live' | 'Reconnecting';
 type LeaderboardState = { data?: LeaderboardResponse; error?: boolean };
+type ChatState = { messages?: ChatMessage[]; error?: boolean };
+
+function mergeChat(previous: ChatMessage[] = [], incoming: ChatMessage[]) {
+  const messages = new Map(previous.map((message) => [message.id, message]));
+  for (const message of incoming) messages.set(message.id, message);
+  return [...messages.values()].sort((a, b) => a.id - b.id).slice(-chatHistorySize);
+}
 
 async function readJson<T>(path: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(path, { signal, cache: 'no-store' });
@@ -16,6 +25,11 @@ export function useLiveMatch() {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [connection, setConnection] = useState<Connection>('Connecting');
   const [leaderboard, setLeaderboard] = useState<LeaderboardState>({});
+  const [chat, setChat] = useState<ChatState>({});
+
+  function receiveChat(message: ChatMessage) {
+    setChat((previous) => ({ ...previous, messages: mergeChat(previous.messages, [message]) }));
+  }
 
   useEffect(() => {
     const controller = new AbortController();
@@ -55,15 +69,28 @@ export function useLiveMatch() {
         }
       }
 
+      async function loadChat() {
+        try {
+          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]);
+          const { messages } = await readJson<ChatResponse>('/api/matches/demo/chat', signal);
+          if (!signal.aborted && socket === stream) {
+            setChat((previous) => ({ messages: mergeChat(previous.messages, messages) }));
+          }
+        } catch {
+          if (!controller.signal.aborted && socket === stream) setChat((previous) => ({ ...previous, error: true }));
+        }
+      }
+
       stream.onopen = () => {
         if (controller.signal.aborted) return;
         setConnection('Live');
         void loadLeaderboard();
+        void loadChat();
       };
       stream.onmessage = (event) => {
         if (controller.signal.aborted || reloadSnapshot || !current || typeof event.data !== 'string') return;
 
-        let message: BallMessage | LeaderboardMessage | null;
+        let message: BallMessage | LeaderboardMessage | ChatEvent | null;
         try {
           message = JSON.parse(event.data);
         } catch {
@@ -72,6 +99,10 @@ export function useLiveMatch() {
         if (message?.type === 'leaderboard' && message.matchId === 'demo' && Array.isArray(message.leaderboard)) {
           receivedLeaderboard = true;
           setLeaderboard({ data: { leaderboard: message.leaderboard } });
+          return;
+        }
+        if (message?.type === 'chat' && message.matchId === 'demo' && Number.isSafeInteger(message.message?.id)) {
+          receiveChat(message.message);
           return;
         }
         if (message?.type !== 'ball' || !Number.isSafeInteger(message.seq) || message.seq <= lastSeq) return;
@@ -121,5 +152,5 @@ export function useLiveMatch() {
     };
   }, []);
 
-  return { snapshot, connection, leaderboard };
+  return { snapshot, connection, leaderboard, chat, receiveChat };
 }

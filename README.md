@@ -34,7 +34,7 @@ Run `npm run db:migrate` from your workstation. It applies pending SQL files fro
 | `JWT_SECRET` | Required random signing secret. Generate at least 32 random bytes. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Set both to seed the admin at startup. The admin password is updated on restart if the configured value changes. |
 
-Phases 6–7 will use `GROQ_API_KEY`, `GROQ_MODEL`, `GEMINI_API_KEY`, and `GEMINI_MODEL`. Candidate free models are `openai/gpt-oss-20b` and `gemini-3.5-flash-lite`. Verify model availability and active quotas with the provider accounts when wiring them up. [Groq limits](https://console.groq.com/docs/rate-limits), [Gemini limits](https://aistudio.google.com/docs/rate-limits)
+For AI moderation, configure either or both provider pairs in Render's environment settings. Use `GROQ_API_KEY` with `GROQ_MODEL=openai/gpt-oss-20b` for the primary model and `GEMINI_API_KEY` with `GEMINI_MODEL=gemini-3.5-flash-lite` for backup. Groq publishes a free limit of 10 requests per minute and 100 per day for that model. Gemini's active limits depend on the project. Use free-tier projects for this deployment. [Groq limits](https://console.groq.com/docs/rate-limits), [Gemini limits](https://aistudio.google.com/docs/rate-limits), [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
 
 ## Deploy on Render
 
@@ -42,7 +42,7 @@ Phases 6–7 will use `GROQ_API_KEY`, `GROQ_MODEL`, `GEMINI_API_KEY`, and `GEMIN
 2. In the Render Dashboard, create a Blueprint connected to the `main` branch with `render.yaml` at the repository root. Confirm the web service is on the Free plan.
 3. Open the deployed service URL and check that `GET /api/health` returns `{"status":"ok"}`.
 
-Set Render's `DATABASE_URL` to the session pooler URI with `sslmode=verify-full` and a dedicated PostgreSQL login. The deployed `krikbuzz_runtime` role can read and lock match rows, read and write balls, and use the columns granted by `002_auth_grants.sql` and `003_prediction_grants.sql`. Apply migrations separately with the database owner login before deploying the app. [Supabase database roles](https://supabase.com/docs/guides/database/postgres/roles)
+Set Render's `DATABASE_URL` to the session pooler URI with `sslmode=verify-full` and a dedicated PostgreSQL login. The deployed `krikbuzz_runtime` role can read and lock match rows, read and write balls, and use the columns granted by the auth, predictions, and chat migrations. Apply migrations separately with the database owner login before deploying the app. [Supabase database roles](https://supabase.com/docs/guides/database/postgres/roles)
 
 Upload the Supabase CA as a Render secret file named `supabase-ca.crt`, and set `NODE_EXTRA_CA_CERTS` to `/etc/secrets/supabase-ca.crt`. [Render secret files](https://render.com/docs/configure-environment-variables), [Node.js CA configuration](https://nodejs.org/api/cli.html#node_extra_ca_certsfile)
 
@@ -77,6 +77,14 @@ Signed-in users can send `POST /api/matches/demo/predictions` with their bearer 
 Before play starts, innings 1 over 1 is open. During play, the following over is open until its first delivery. During over 20, picks open for over 1 of the next innings or cycle. If an innings ends early, the partial over still scores and pending picks for unplayed overs are voided. All runs count, including extras. Exact picks earn 10 points, adjacent picks earn 3, and opposite picks earn 0.
 
 Anyone can read `GET /api/matches/demo/leaderboard`. The `{leaderboard}` array contains `userId`, `name`, and total `points` for each user with a scored prediction across demo cycles. Entries sort by descending points and then ascending user ID. When points settle, the demo WebSocket sends `{type:"leaderboard",matchId:"demo",leaderboard}` after the ball commits. The browser refreshes the standings on reconnect.
+
+## Match chat
+
+`POST /api/matches/demo/chat` accepts `{text}` with a bearer token. Messages are public and limited to one line of 1–280 characters after trimming. A signed-in user can make five valid submissions per rolling 10 seconds, including submissions rejected by moderation. Extra submissions receive `429` and `Retry-After`. Invalid text returns `400` and abusive text returns `422` before storage or broadcast.
+
+Moderation checks a word list before calling the configured AI providers. Groq and Gemini share a two-second deadline. If both are unavailable, exceed their quotas, or fail to produce a verdict, the word-list result applies. The moderation request sends the message text and classification instructions.
+
+A successful post returns `201` with `{message}` containing `id`, `name`, `text`, and `createdAt`. `GET /api/matches/demo/chat` returns the latest 50 messages in `{messages}`, with the oldest of those first. The WebSocket sends `{type:"chat",matchId:"demo",message}` after storage. The browser refreshes recent history on reconnect and renders names and messages as text.
 
 ## Load test
 

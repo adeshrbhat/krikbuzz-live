@@ -4,21 +4,32 @@ import type { ErrorRequestHandler } from 'express';
 import type { Pool } from 'pg';
 import { z } from 'zod';
 import type { Ball, BallsResponse } from '../shared/cricket.ts';
+import { maxChatLength } from '../shared/chat.ts';
+import type { ChatMessage } from '../shared/chat.ts';
 import type { HealthResponse } from '../shared/health.ts';
 import { predictionBuckets } from '../shared/predictions.ts';
 import { createAuth } from './auth.ts';
+import { listChat, saveChat } from './chat.ts';
+import type { Llm } from './llm.ts';
 import { listBalls, listMatches, submitDemoPrediction } from './matches.ts';
+import { isAbusive } from './moderation.ts';
 import { listLeaderboard } from './predictions.ts';
+import { createRateLimiter } from './rate-limit.ts';
 import { parseReplayCursor } from './replay-cursor.ts';
 
 type AppOptions = {
   jwtSecret: string;
   advance: (count: number) => Promise<Ball[]>;
   enqueue: <T>(work: () => Promise<T>) => Promise<T>;
+  llm?: Llm;
+  publishChat?: (matchId: string, message: ChatMessage) => void;
   behindRenderProxy?: boolean;
 };
 
 const simulateBody = z.object({ count: z.int().min(1).max(30).default(1) });
+const chatBody = z.object({
+  text: z.string().trim().min(1).max(maxChatLength).refine((text) => !/[\x00-\x1f\x7f]/u.test(text)),
+});
 const predictionBody = z.object({
   innings: z.union([z.literal(1), z.literal(2)]),
   over: z.int().min(1).max(20),
@@ -30,6 +41,7 @@ export function createApp(pool: Pool, options: AppOptions) {
   app.disable('x-powered-by');
   if (options.behindRenderProxy) app.set('trust proxy', 1);
   const auth = createAuth(pool, options.jwtSecret);
+  const limitChat = createRateLimiter(5, 10_000);
 
   app.get('/api/health', (_request, response) => {
     response.set('X-Server-Time', String(Date.now()));
@@ -56,6 +68,42 @@ export function createApp(pool: Pool, options: AppOptions) {
   });
 
   app.use('/api/auth', auth.router);
+  app.get('/api/matches/:id/chat', async (request, response) => {
+    if (request.params.id !== 'demo') {
+      response.status(404).json({ error: 'Match not found' });
+      return;
+    }
+    response.json(await listChat(pool, request.params.id));
+  });
+
+  app.post('/api/matches/:id/chat', auth.authenticate, express.json({ limit: '4kb' }),
+    async (request, response) => {
+      const matchId = request.params.id;
+      if (matchId !== 'demo') {
+        response.status(404).json({ error: 'Match not found' });
+        return;
+      }
+      const input = chatBody.safeParse(request.body);
+      if (!input.success) {
+        response.status(400).json({ error: `Enter a single line of 1 to ${maxChatLength} characters.` });
+        return;
+      }
+      const user = response.locals.user;
+      const retryAfter = limitChat(user.id);
+      if (retryAfter) {
+        response.set('Retry-After', String(retryAfter)).status(429).json({ error: 'Too many messages. Try again shortly.' });
+        return;
+      }
+      const { text } = input.data;
+      if (await isAbusive(text, options.llm)) {
+        response.status(422).json({ error: 'That message violates the chat rules.' });
+        return;
+      }
+      const message = await saveChat(pool, matchId, user, text);
+      options.publishChat?.(matchId, message);
+      response.status(201).json({ message });
+    });
+
   app.get('/api/matches/:id/leaderboard', async (request, response) => {
     const result = await listLeaderboard(pool, request.params.id);
     if (!result) {

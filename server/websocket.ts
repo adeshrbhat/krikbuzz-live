@@ -2,6 +2,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { Ball, BallMessage, BallsResponse } from '../shared/cricket.ts';
+import type { ChatEvent, ChatMessage } from '../shared/chat.ts';
 import type { LeaderboardMessage, LeaderboardResponse } from '../shared/predictions.ts';
 import { parseReplayCursor } from './replay-cursor.ts';
 
@@ -37,6 +38,14 @@ export function attachBallHub(
   function send(viewer: Viewer, message: BallMessage, payload?: string) {
     if (message.seq <= (viewer.lastSeq ?? 0)) return;
     if (sendPayload(viewer, payload ?? JSON.stringify(message))) viewer.lastSeq = message.seq;
+  }
+
+  function publishEvent(message: ChatEvent | LeaderboardMessage) {
+    if (!viewers.size) return;
+    const payload = JSON.stringify(message);
+    for (const viewer of viewers) {
+      if (viewer.matchId === message.matchId) sendPayload(viewer, payload);
+    }
   }
 
   function deliverLive(viewer: Viewer, message: BallMessage, payload?: string) {
@@ -144,11 +153,10 @@ export function attachBallHub(
       }
     },
     publishLeaderboard(matchId: string, response: LeaderboardResponse) {
-      if (!viewers.size) return;
-      const payload = JSON.stringify({ type: 'leaderboard', matchId, ...response } satisfies LeaderboardMessage);
-      for (const viewer of viewers) {
-        if (viewer.matchId === matchId) sendPayload(viewer, payload);
-      }
+      publishEvent({ type: 'leaderboard', matchId, ...response });
+    },
+    publishChat(matchId: string, message: ChatMessage) {
+      publishEvent({ type: 'chat', matchId, message });
     },
     close() {
       stopped = true;
