@@ -19,6 +19,8 @@ export type Ball = {
   playerOut: string | null;
 };
 
+export type BallMessage = Ball & { type: 'ball'; sentAt: number };
+
 export type Scorecard = {
   cycle: number;
   target: number | null;

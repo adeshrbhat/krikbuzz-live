@@ -2,13 +2,17 @@ import type { Pool } from 'pg';
 import type { Ball } from '../shared/cricket.ts';
 import { appendDemoBall } from './matches.ts';
 
-export function createSimulator(pool: Pool) {
+export function createSimulator(pool: Pool, onBall?: (ball: Ball) => void) {
   let queue: Promise<unknown> = Promise.resolve();
 
   function advance(count = 1) {
     const run = queue.then(async () => {
       const balls: Ball[] = [];
-      for (let i = 0; i < count; i++) balls.push(await appendDemoBall(pool));
+      for (let i = 0; i < count; i++) {
+        const ball = await appendDemoBall(pool);
+        balls.push(ball);
+        onBall?.(ball);
+      }
       return balls;
     });
     queue = run.catch(() => {});

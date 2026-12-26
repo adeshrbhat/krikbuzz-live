@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time cricket match centre in development. One Express service runs the demo simulator and serves the scorecard and match APIs.
+Krikbuzz Live is a real-time cricket match centre in development. One Express service runs the demo simulator and serves the live scorecard, WebSocket stream, and match APIs.
 
 ## Run locally
 
@@ -18,7 +18,7 @@ Open [the app](http://localhost:3000) and [the health endpoint](http://localhost
 
 To include database integration tests in `npm test`, set `TEST_DATABASE_URL` in the shell to a freshly migrated, disposable PostgreSQL database. The tests insert demo history and temporarily add a constraint to verify rollback.
 
-For live editing, run `npm run dev` and `npm run dev:client` in separate terminals. Open the URL printed by Vite. Its development proxy sends API requests to Express on port 3000 by default.
+For live editing, run `npm run dev` and `npm run dev:client` in separate terminals. Open the URL printed by Vite. Its development proxy sends API and WebSocket requests to Express on port 3000 by default.
 
 ## Database
 
@@ -53,5 +53,19 @@ Render Free idles after 15 minutes without inbound traffic, so simulation pauses
 The simulator plays the same seeded T20 match every cycle. It commits each ball and prunes older history in one transaction. It keeps the newest 5,000 balls and every ball in the active cycle. On restart, it uses the most recent persisted ball to resume the match with the next sequence number. Keep the seeded fixture stable once balls have been persisted.
 
 Wides and no-balls count toward the team score and bowler's runs without using a legal delivery. Byes and leg byes count toward the team score. The scorecard separates those extras from the bowler's no-ball penalty when they occur on the same ball. [MCC Laws of Cricket](https://www.lords.org/mcc/the-laws-of-cricket)
+
+## Live updates
+
+On Render, connect to `wss://<host>/ws?matchId=demo&since=123`. The server first subscribes, then replays retained balls with `seq > 123`, and finally flushes any arrivals it buffered during replay. It skips sequences it already sent. Omit `since` to subscribe to new balls only. Ball frames include `type: "ball"` and a `sentAt` Unix timestamp in milliseconds.
+
+The browser starts from an HTTP snapshot and reconnects with its last applied sequence using exponential backoff and jitter. The server pings connections every 30 seconds and drops stale or backed-up connections. If a reconnect falls behind retained history, the browser reloads the current scorecard. [Render WebSockets](https://render.com/docs/websocket)
+
+## Load test
+
+```sh
+npm run load:test -- https://krikbuzz-live-yxpv.onrender.com 30
+```
+
+The script opens 50 viewers and compares each viewer's receipts with the persisted sequence range. It reports missing balls, duplicates, out-of-order delivery, and latency percentiles. It exits nonzero if any viewer disconnects, loses a ball, or receives one after a second. Delivery timings compare the server's clock with the load generator's clock.
 
 See the [phase checklist and contract assumptions](docs/PROGRESS.md).

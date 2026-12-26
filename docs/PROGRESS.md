@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | 1 | Scaffold, health endpoint, migrations, CI, free Render deploy | Complete and verified |
 | 2 | Simulator, scorecard, matches and balls API | Complete and verified |
-| 3 | WebSocket hub, replay, live UI, load test | Pending approval |
+| 3 | WebSocket hub, replay, live UI, load test | Verified locally. Render deploy pending. |
 | 4 | Auth and roles | Pending |
 | 5 | Predictions and leaderboard | Pending |
 | 6 | Chat and moderation | Pending |
@@ -36,10 +36,18 @@ Supabase and Render are in Virginia.
 
 The seven tests and production build passed on Node.js 26.15.1. Render connects to the Supabase session pooler using the scoped `krikbuzz_runtime` role and the project's CA certificate. [Phase 2 CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51934703298)
 
+## Phase 3 checklist
+
+- [x] Add post-commit WebSocket delivery, buffered replay, heartbeat, and send limits.
+- [x] Add a live scorecard, delivery feed, and reconnect handling.
+- [x] Add a 50-viewer load-test script.
+- [x] Verify replay during reconnect, including a delivery arriving during replay.
+- [ ] Verify the deployed UI and 50-viewer load target.
+
 ## Contract assumptions for later phases
 
 - Ball replay uses an exclusive nonnegative integer `since` cursor. When omitted, HTTP returns retained history and WebSocket streams new balls only. If a cursor predates retention, replay starts at the oldest retained ball. The simulator will keep the newest 5,000 demo balls and every ball in the current cycle.
 - Overs and deliveries are one-based. Delivery counts attempted balls within an over, including wides and no-balls. The legal flag determines progress toward six legal balls.
-- For response shapes left open by the spec, use `{matches}` and `{leaderboard}` envelopes, and camelCase JSON fields such as `batRuns` and `extraType`. A WebSocket ball is the same ball record with `type: "ball"`. Unknown match IDs return 404.
+- For response shapes left open by the spec, use `{matches}` and `{leaderboard}` envelopes, and camelCase JSON fields such as `batRuns` and `extraType`. A WebSocket ball adds `type: "ball"` and `sentAt` in Unix milliseconds. Unknown match IDs return 404.
 - Read-only match data and the WebSocket are public. Bearer auth applies to the match POST actions. Successful signup, prediction, and chat creation return 201. Successful login, Ask, and simulate return 200.
 - The `demo` match stays `live` across cycles. Render's idle sleep and restarts interrupt the in-process timer. Restart resumes from the last persisted ball.

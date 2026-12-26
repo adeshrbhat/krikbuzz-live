@@ -1,76 +1,78 @@
-import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import type { BallsResponse, MatchesResponse, Scorecard } from '../../shared/cricket.ts';
+import type { Ball } from '../../shared/cricket.ts';
 import { computeScorecard } from '../../shared/scorecard.ts';
+import { useLiveMatch } from './live-match.ts';
 import './styles.css';
 
-type Snapshot = { match: MatchesResponse['matches'][number]; scorecard: Scorecard };
-
-async function readJson<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(path, { signal });
-  if (!response.ok) throw new Error('Could not load the demo score.');
-  return response.json();
+function describeBall(ball: Ball) {
+  const details: string[] = [];
+  if (ball.wicketType) details.push(`${ball.playerOut} out (${ball.wicketType.replace('-', ' ')})`);
+  if (ball.batRuns) details.push(`${ball.batRuns} ${ball.batRuns === 1 ? 'run' : 'runs'}`);
+  if (ball.extraType) details.push(`${ball.extraRuns} ${ball.extraType.replace('-', ' ')}`);
+  return details.join(' · ') || 'Dot ball';
 }
 
 function App() {
-  const [snapshot, setSnapshot] = useState<Snapshot>();
-  const [failed, setFailed] = useState(false);
-  const [refresh, setRefresh] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-
-    async function loadScore() {
-      const { matches } = await readJson<MatchesResponse>('/api/matches', controller.signal);
-      const match = matches.find(({ id }) => id === 'demo');
-      if (!match) throw new Error('The demo match is missing.');
-
-      const { balls } = await readJson<BallsResponse>(
-        `/api/matches/demo/balls?since=${match.cycleStartSeq - 1}`, controller.signal,
-      );
-      if (!controller.signal.aborted) setSnapshot({ match, scorecard: computeScorecard(balls) });
-    }
-
-    void loadScore().catch(() => {
-      if (!controller.signal.aborted) setFailed(true);
-    });
-    return () => controller.abort();
-  }, [refresh]);
+  const { snapshot, connection } = useLiveMatch();
+  const scorecard = snapshot && computeScorecard(snapshot.balls);
+  const feed = snapshot?.balls.slice(-10).reverse() ?? [];
 
   return (
-    <main className="mx-auto grid min-h-dvh max-w-4xl content-center gap-6 px-6 py-16">
-      <h1 className="text-5xl font-bold tracking-tight sm:text-7xl">Krikbuzz Live</h1>
-      <section aria-label="Demo scorecard" aria-live="polite" className="grid gap-3 text-emerald-100">
-        {snapshot ? (
+    <main className="mx-auto grid min-h-dvh max-w-3xl content-start gap-6 px-4 py-8 sm:px-6 sm:py-12">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-3xl font-bold tracking-tight sm:text-5xl">Krikbuzz Live</h1>
+        <p role="status" className="flex items-center gap-2 rounded-full border border-emerald-700 px-3 py-1.5 text-sm text-emerald-100">
+          <span aria-hidden="true" className={`size-2 rounded-full ${connection === 'Live' ? 'bg-lime-300' : 'bg-amber-300'}`} />
+          {connection}
+        </p>
+      </header>
+
+      <section aria-label="Demo scorecard" aria-live="polite" className="rounded-2xl border border-emerald-800 bg-emerald-950/60 p-4 sm:p-6">
+        {snapshot && scorecard ? (
           <>
-            <h2 className="text-xl font-semibold">{snapshot.match.homeTeam} vs {snapshot.match.awayTeam}</h2>
-            {snapshot.scorecard.innings.map((score) => (
-              <p key={score.innings}>
-                {score.innings === 1 ? snapshot.match.homeTeam : snapshot.match.awayTeam}{' '}
-                <strong>{score.runs}/{score.wickets}</strong> ({score.overs} overs)
-              </p>
-            ))}
-            {snapshot.scorecard.target && <p>Target {snapshot.scorecard.target}</p>}
-            {!snapshot.scorecard.innings.length && <p>Waiting for the first ball.</p>}
+            <h2 className="text-xl font-semibold text-white sm:text-2xl">
+              {snapshot.match.homeTeam} vs {snapshot.match.awayTeam}
+            </h2>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              {scorecard.innings.map((score) => (
+                <div key={score.innings} className="rounded-xl bg-black/20 p-3 sm:p-4">
+                  <p className="text-sm font-medium text-emerald-100">
+                    {score.innings === 1 ? snapshot.match.homeTeam : snapshot.match.awayTeam}
+                  </p>
+                  <p className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                    <strong className="text-4xl font-bold tabular-nums">{score.runs}/{score.wickets}</strong>
+                    <span className="text-sm text-emerald-100">{score.overs} overs</span>
+                  </p>
+                </div>
+              ))}
+            </div>
+            {scorecard.target !== null && <p className="mt-3 text-sm text-emerald-100">Target {scorecard.target}</p>}
+            {!scorecard.innings.length && <p className="text-emerald-100">Waiting for the first ball.</p>}
           </>
         ) : (
-          <p>{failed ? 'Scores are temporarily unavailable.' : 'Loading score…'}</p>
+          <p className="text-emerald-100">
+            {connection === 'Reconnecting' ? 'Scores are temporarily unavailable. Retrying…' : 'Loading score…'}
+          </p>
         )}
       </section>
-      <button
-        type="button"
-        className="w-fit rounded-lg border border-emerald-300 px-4 py-2 text-sm font-semibold
-          text-emerald-50 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-300
-          disabled:opacity-60"
-        disabled={!snapshot && !failed}
-        onClick={() => {
-          setSnapshot(undefined);
-          setFailed(false);
-          setRefresh((value) => value + 1);
-        }}
-      >
-        Refresh score
-      </button>
+
+      {snapshot && (
+        <section aria-labelledby="latest-deliveries">
+          <h2 id="latest-deliveries" className="mb-3 text-lg font-semibold">Latest deliveries</h2>
+          {feed.length ? (
+            <ol className="divide-y divide-emerald-800 overflow-hidden rounded-xl border border-emerald-800">
+              {feed.map((ball) => (
+                <li key={ball.seq} className="grid gap-1 px-4 py-3 sm:grid-cols-[1fr_2fr] sm:gap-3">
+                  <p className="text-xs tabular-nums text-emerald-100">
+                    Innings {ball.innings} · Over {ball.over}, ball {ball.delivery}
+                  </p>
+                  <p className="text-sm font-medium">{describeBall(ball)}</p>
+                </li>
+              ))}
+            </ol>
+          ) : <p className="text-sm text-emerald-100">Deliveries will appear here as the match starts.</p>}
+        </section>
+      )}
     </main>
   );
 }
