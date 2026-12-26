@@ -2,7 +2,7 @@
 
 | Phase | Deliverable | Status |
 | --- | --- | --- |
-| 1 | Scaffold, health endpoint, migrations, CI, free Render deploy | Supabase and CI verified. Render deploy pending. |
+| 1 | Scaffold, health endpoint, migrations, CI, free Render deploy | Complete and verified |
 | 2 | Simulator, scorecard, matches and balls API | Pending approval |
 | 3 | WebSocket hub, replay, live UI, load test | Pending |
 | 4 | Auth and roles | Pending |
@@ -20,10 +20,12 @@
 - [x] Verify the health contract and production HTTP on Node.js 26.15.1.
 - [x] Verify concurrent migration runs, a repeat run, and the live seed on local PostgreSQL 17.
 - [x] Apply the migration to Supabase and verify the six tables, migration ledger, and live demo seed.
-- [x] Verify GitHub Actions on the Phase 1 scaffold commit.
-- [ ] Deploy and verify HTTPS health on Render.
+- [x] Verify GitHub Actions on the Phase 1 deployment commit.
+- [x] Verify the public app and exact health response over HTTPS on Render Free.
 
-Supabase and Render are configured for Virginia to keep database round trips in the same region.
+Supabase and Render are in Virginia. Render stores the session-pooler URI as `DATABASE_URL`. The phase 2 simulator will be the first deployed process to use that connection.
+
+[Live app](https://krikbuzz-live-yxpv.onrender.com/) · [Health endpoint](https://krikbuzz-live-yxpv.onrender.com/api/health) · [Deployment CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51932592190)
 
 ## Contract assumptions for later phases
 
