@@ -2,7 +2,7 @@
 
 | Phase | Deliverable | Status |
 | --- | --- | --- |
-| 1 | Scaffold, health endpoint, migrations, CI, free Render deploy | Verified locally. Hosted setup pending. |
+| 1 | Scaffold, health endpoint, migrations, CI, free Render deploy | Supabase and CI verified. Render deploy pending. |
 | 2 | Simulator, scorecard, matches and balls API | Pending approval |
 | 3 | WebSocket hub, replay, live UI, load test | Pending |
 | 4 | Auth and roles | Pending |
@@ -19,11 +19,11 @@
 - [x] Add CI and a free Render Blueprint.
 - [x] Verify the health contract and production HTTP on Node.js 26.15.1.
 - [x] Verify concurrent migration runs, a repeat run, and the live seed on local PostgreSQL 17.
-- [ ] Apply the migration to the hosted Supabase project.
+- [x] Apply the migration to Supabase and verify the six tables, migration ledger, and live demo seed.
+- [x] Verify GitHub Actions on the Phase 1 scaffold commit.
 - [ ] Deploy and verify HTTPS health on Render.
-- [ ] Verify the GitHub Actions run after the commit is pushed.
 
-Hosted setup requires a GitHub repository connected to Render and a Supabase session-pooler URI for the migration.
+Supabase and Render are configured for Virginia to keep database round trips in the same region.
 
 ## Contract assumptions for later phases
 

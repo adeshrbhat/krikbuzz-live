@@ -3,6 +3,7 @@ services:
     name: krikbuzz-live
     runtime: node
     plan: free
+    region: virginia
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /api/health
