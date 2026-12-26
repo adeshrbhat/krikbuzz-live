@@ -1,8 +1,12 @@
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import type { AuthResponse } from '../../shared/auth.ts';
 import type { Ball } from '../../shared/cricket.ts';
+import { nextPredictionTarget } from '../../shared/predictions.ts';
 import { computeScorecard } from '../../shared/scorecard.ts';
 import { Account } from './account.tsx';
 import { useLiveMatch } from './live-match.ts';
+import { Leaderboard, PredictionChoices } from './predictions.tsx';
 import './styles.css';
 
 function describeBall(ball: Ball) {
@@ -14,8 +18,11 @@ function describeBall(ball: Ball) {
 }
 
 function App() {
-  const { snapshot, connection } = useLiveMatch();
+  const [session, setSession] = useState<AuthResponse>();
+  const { snapshot, connection, leaderboard } = useLiveMatch();
   const scorecard = snapshot && computeScorecard(snapshot.balls);
+  const latest = snapshot?.balls.at(-1);
+  const target = scorecard && nextPredictionTarget(latest, scorecard);
   const feed = snapshot?.balls.slice(-10).reverse() ?? [];
 
   return (
@@ -57,7 +64,32 @@ function App() {
         )}
       </section>
 
-      <Account />
+      <Account session={session} setSession={setSession} />
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <section aria-labelledby="prediction-heading" className="min-w-0 rounded-xl border border-emerald-800 bg-emerald-950/60 p-4">
+          <h2 id="prediction-heading" className="text-lg font-semibold">Predict the next over</h2>
+          {!target && <p className="mt-2 text-sm text-emerald-100">Waiting for the match…</p>}
+          {target && (
+            <>
+              <p className="mt-2 text-sm text-emerald-100">
+                Cycle {target.cycle} · Innings {target.innings} · Over {target.over}
+              </p>
+              <p className="mt-1 text-sm text-emerald-100">
+                {connection !== 'Live' ? 'Waiting for the live connection.' : latest
+                  ? `Innings ${latest.innings}, over ${latest.over} is locked. Picks close at the first delivery.`
+                  : 'Picks lock at the first delivery.'}
+              </p>
+              {session ? (
+                <PredictionChoices key={`${session.user.id}:${target.cycle}:${target.innings}:${target.over}`}
+                  target={target} token={session.token} connected={connection === 'Live'}
+                  sessionExpired={() => setSession((current) => current === session ? undefined : current)} />
+              ) : <p className="mt-3 text-sm font-medium text-lime-300">Log in or sign up to make a pick.</p>}
+            </>
+          )}
+        </section>
+        <Leaderboard {...leaderboard} />
+      </div>
 
       {snapshot && (
         <section aria-labelledby="latest-deliveries">

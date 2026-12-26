@@ -1,22 +1,27 @@
 import type { Pool } from 'pg';
 import type { Ball } from '../shared/cricket.ts';
+import type { LeaderboardResponse } from '../shared/predictions.ts';
 import { appendDemoBall } from './matches.ts';
 
-export function createSimulator(pool: Pool, onBall?: (ball: Ball) => void) {
+export function createSimulator(pool: Pool, onBall?: (ball: Ball, leaderboard?: LeaderboardResponse) => void) {
   let queue: Promise<unknown> = Promise.resolve();
 
+  function enqueue<T>(work: () => Promise<T>) {
+    const run = queue.then(work);
+    queue = run.catch(() => {});
+    return run;
+  }
+
   function advance(count = 1) {
-    const run = queue.then(async () => {
+    return enqueue(async () => {
       const balls: Ball[] = [];
       for (let i = 0; i < count; i++) {
-        const ball = await appendDemoBall(pool);
+        const { ball, leaderboard } = await appendDemoBall(pool);
         balls.push(ball);
-        onBall?.(ball);
+        onBall?.(ball, leaderboard);
       }
       return balls;
     });
-    queue = run.catch(() => {});
-    return run;
   }
 
   function start() {
@@ -41,5 +46,5 @@ export function createSimulator(pool: Pool, onBall?: (ball: Ball) => void) {
     };
   }
 
-  return { advance, start };
+  return { advance, enqueue, start };
 }

@@ -6,7 +6,7 @@
 | 2 | Simulator, scorecard, matches and balls API | Complete and verified |
 | 3 | WebSocket hub, replay, live UI, load test | Complete and verified |
 | 4 | Auth and roles | Complete and verified |
-| 5 | Predictions and leaderboard | Pending approval |
+| 5 | Predictions and leaderboard | In progress |
 | 6 | Chat and moderation | Pending |
 | 7 | Commentary and Ask the match | Pending |
 | 8 | UI polish, accessibility, integration tests, docs, live load test | Pending |
@@ -55,6 +55,14 @@ The 30-second run against Render received all 650 expected deliveries across 50 
 - [x] Apply hosted permissions, configure Render secrets, and verify the live auth flow.
 
 All 14 tests and the production build passed. On Render, the admin signed in at 360 px, advanced a ball that appeared in the live feed, and logged out. The live simulator endpoint rejects signed-out requests with 401. The local integration tests verify fan requests receive 403 and the login throttle returns 429. [Phase 4 CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51966858807)
+
+## Phase 5 checklist
+
+- [x] Add authenticated picks, first-delivery locking, and idempotent over settlement.
+- [x] Add the public leaderboard, live updates, and prediction card.
+- [x] Verify API errors, extras, partial overs, voided picks, settlement rollback, and live delivery locally.
+- [x] Apply the scoped Supabase migration and verify the runtime permissions.
+- [ ] Verify deployed predictions and leaderboard at 360 px.
 
 ## Contract assumptions for later phases
 

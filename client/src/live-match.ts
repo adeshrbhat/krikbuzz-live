@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import type { Ball, BallMessage, BallsResponse, MatchesResponse } from '../../shared/cricket.ts';
+import type { LeaderboardMessage, LeaderboardResponse } from '../../shared/predictions.ts';
 
 type Snapshot = { match: MatchesResponse['matches'][number]; balls: Ball[] };
 type Connection = 'Connecting' | 'Live' | 'Reconnecting';
+type LeaderboardState = { data?: LeaderboardResponse; error?: boolean };
 
 async function readJson<T>(path: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(path, { signal, cache: 'no-store' });
@@ -13,6 +15,7 @@ async function readJson<T>(path: string, signal: AbortSignal): Promise<T> {
 export function useLiveMatch() {
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [connection, setConnection] = useState<Connection>('Connecting');
+  const [leaderboard, setLeaderboard] = useState<LeaderboardState>({});
 
   useEffect(() => {
     const controller = new AbortController();
@@ -38,17 +41,37 @@ export function useLiveMatch() {
       const stream = new WebSocket(url);
       socket = stream;
       let reloadSnapshot = false;
+      let receivedLeaderboard = false;
+
+      async function loadLeaderboard() {
+        try {
+          const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20_000)]);
+          const data = await readJson<LeaderboardResponse>('/api/matches/demo/leaderboard', signal);
+          if (!signal.aborted && socket === stream && !receivedLeaderboard) setLeaderboard({ data });
+        } catch {
+          if (!controller.signal.aborted && socket === stream && !receivedLeaderboard) {
+            setLeaderboard((previous) => ({ ...previous, error: true }));
+          }
+        }
+      }
 
       stream.onopen = () => {
-        if (!controller.signal.aborted) setConnection('Live');
+        if (controller.signal.aborted) return;
+        setConnection('Live');
+        void loadLeaderboard();
       };
       stream.onmessage = (event) => {
         if (controller.signal.aborted || reloadSnapshot || !current || typeof event.data !== 'string') return;
 
-        let message: BallMessage | null;
+        let message: BallMessage | LeaderboardMessage | null;
         try {
           message = JSON.parse(event.data);
         } catch {
+          return;
+        }
+        if (message?.type === 'leaderboard' && message.matchId === 'demo' && Array.isArray(message.leaderboard)) {
+          receivedLeaderboard = true;
+          setLeaderboard({ data: { leaderboard: message.leaderboard } });
           return;
         }
         if (message?.type !== 'ball' || !Number.isSafeInteger(message.seq) || message.seq <= lastSeq) return;
@@ -98,5 +121,5 @@ export function useLiveMatch() {
     };
   }, []);
 
-  return { snapshot, connection };
+  return { snapshot, connection, leaderboard };
 }

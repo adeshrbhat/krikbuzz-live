@@ -19,9 +19,12 @@ pool.on('error', (error) => console.error('Idle database connection failed.', 'c
 await seedAdmin(pool, process.env.ADMIN_EMAIL, process.env.ADMIN_PASSWORD);
 const server = createServer();
 const hub = attachBallHub(server, (matchId, since) => listBalls(pool, matchId, since));
-const simulator = createSimulator(pool, (ball) => hub.publish('demo', ball));
+const simulator = createSimulator(pool, (ball, leaderboard) => {
+  hub.publish('demo', ball);
+  if (leaderboard) hub.publishLeaderboard('demo', leaderboard);
+});
 server.on('request', createApp(pool, {
-  jwtSecret, advance: simulator.advance, behindRenderProxy: process.env.RENDER === 'true',
+  jwtSecret, advance: simulator.advance, enqueue: simulator.enqueue, behindRenderProxy: process.env.RENDER === 'true',
 }));
 server.listen(port, '0.0.0.0', () => {
   console.log(`Krikbuzz Live listening on port ${port}`);

@@ -2,6 +2,7 @@ import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { Ball, BallMessage, BallsResponse } from '../shared/cricket.ts';
+import type { LeaderboardMessage, LeaderboardResponse } from '../shared/predictions.ts';
 import { parseReplayCursor } from './replay-cursor.ts';
 
 const maxSendBuffer = 2 * 1024 * 1024;
@@ -23,15 +24,19 @@ export function attachBallHub(
   const viewers = new Set<Viewer>();
   let stopped = false;
 
-  function send(viewer: Viewer, message: BallMessage, payload?: string) {
-    if (viewer.socket.readyState !== WebSocket.OPEN || message.seq <= (viewer.lastSeq ?? 0)) return;
-    const data = payload ?? JSON.stringify(message);
+  function sendPayload(viewer: Viewer, data: string) {
+    if (viewer.socket.readyState !== WebSocket.OPEN) return false;
     if (viewer.socket.bufferedAmount + Buffer.byteLength(data) > maxSendBuffer) {
       viewer.socket.terminate();
-      return;
+      return false;
     }
     viewer.socket.send(data);
-    viewer.lastSeq = message.seq;
+    return true;
+  }
+
+  function send(viewer: Viewer, message: BallMessage, payload?: string) {
+    if (message.seq <= (viewer.lastSeq ?? 0)) return;
+    if (sendPayload(viewer, payload ?? JSON.stringify(message))) viewer.lastSeq = message.seq;
   }
 
   function deliverLive(viewer: Viewer, message: BallMessage, payload?: string) {
@@ -136,6 +141,13 @@ export function attachBallHub(
       const payload = JSON.stringify(message);
       for (const viewer of viewers) {
         if (viewer.matchId === matchId) deliverLive(viewer, message, payload);
+      }
+    },
+    publishLeaderboard(matchId: string, response: LeaderboardResponse) {
+      if (!viewers.size) return;
+      const payload = JSON.stringify({ type: 'leaderboard', matchId, ...response } satisfies LeaderboardMessage);
+      for (const viewer of viewers) {
+        if (viewer.matchId === matchId) sendPayload(viewer, payload);
       }
     },
     close() {

@@ -1,7 +1,10 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import type { Ball, BallsResponse, MatchesResponse } from '../shared/cricket.ts';
+import { nextPredictionTarget } from '../shared/predictions.ts';
+import type { Prediction } from '../shared/predictions.ts';
 import { computeScorecard } from '../shared/scorecard.ts';
 import { nextDemoBall } from './demo-match.ts';
+import { insertPrediction, settleOver } from './predictions.ts';
 
 const demoId = 'demo';
 const retention = 5_000;
@@ -48,7 +51,7 @@ export async function listBalls(pool: Pool, matchId: string, since: number): Pro
   return rows[0] ? { balls: rows[0].balls ?? [] } : null;
 }
 
-export async function appendDemoBall(pool: Pool): Promise<Ball> {
+async function withDemoMatchLock<T>(pool: Pool, work: (client: PoolClient) => Promise<T>) {
   const client = await pool.connect();
   let discard = false;
 
@@ -57,7 +60,49 @@ export async function appendDemoBall(pool: Pool): Promise<Ball> {
     // Take the match lock before reading the last ball so overlapping processes see the last commit.
     const match = await client.query('SELECT id FROM krikbuzz.matches WHERE id = $1 FOR UPDATE', [demoId]);
     if (!match.rowCount) throw new Error('The demo match is missing. Apply the database migrations.');
+    const result = await work(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      discard = true;
+    }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
+}
 
+export function submitDemoPrediction(pool: Pool, userId: string, input: Omit<Prediction, 'cycle'>) {
+  return withDemoMatchLock(pool, async (client) => {
+    const { rows: balls } = await client.query<Ball>(`
+      SELECT ${ballColumns} FROM krikbuzz.balls
+      WHERE match_id = $1 AND cycle = (
+        SELECT cycle FROM krikbuzz.balls WHERE match_id = $1 ORDER BY seq DESC LIMIT 1
+      ) ORDER BY seq
+    `, [demoId]);
+    const latest = balls.at(-1);
+    const target = nextPredictionTarget(latest, computeScorecard(balls));
+    if (input.innings !== target.innings || input.over !== target.over) {
+      const closed = (latest && latest.cycle < target.cycle) || input.innings < target.innings ||
+        (input.innings === target.innings && input.over < target.over);
+      return closed
+        ? { status: 409, body: { error: 'That over is locked.' } }
+        : { status: 400, body: { error: 'Choose the next over available for predictions.' } };
+    }
+
+    const prediction: Prediction = { ...target, bucket: input.bucket };
+    const inserted = await insertPrediction(client, demoId, userId, prediction);
+    return inserted
+      ? { status: 201, body: { prediction } }
+      : { status: 409, body: { error: 'You already predicted that over.' } };
+  });
+}
+
+export function appendDemoBall(pool: Pool) {
+  return withDemoMatchLock(pool, async (client) => {
     const { rows } = await client.query<Ball>(`
       SELECT ${ballColumns} FROM krikbuzz.balls WHERE match_id = $1 ORDER BY seq DESC LIMIT 1
     `, [demoId]);
@@ -78,16 +123,7 @@ export async function appendDemoBall(pool: Pool): Promise<Ball> {
       `, [demoId, ball.seq - retention, ball.cycle]);
     }
 
-    await client.query('COMMIT');
-    return ball;
-  } catch (error) {
-    try {
-      await client.query('ROLLBACK');
-    } catch {
-      discard = true;
-    }
-    throw error;
-  } finally {
-    client.release(discard);
-  }
+    const leaderboard = await settleOver(client, demoId, ball, nextDemoBall(ball));
+    return { ball, leaderboard };
+  });
 }

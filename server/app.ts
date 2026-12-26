@@ -5,17 +5,25 @@ import type { Pool } from 'pg';
 import { z } from 'zod';
 import type { Ball, BallsResponse } from '../shared/cricket.ts';
 import type { HealthResponse } from '../shared/health.ts';
+import { predictionBuckets } from '../shared/predictions.ts';
 import { createAuth } from './auth.ts';
-import { listBalls, listMatches } from './matches.ts';
+import { listBalls, listMatches, submitDemoPrediction } from './matches.ts';
+import { listLeaderboard } from './predictions.ts';
 import { parseReplayCursor } from './replay-cursor.ts';
 
 type AppOptions = {
   jwtSecret: string;
   advance: (count: number) => Promise<Ball[]>;
+  enqueue: <T>(work: () => Promise<T>) => Promise<T>;
   behindRenderProxy?: boolean;
 };
 
 const simulateBody = z.object({ count: z.int().min(1).max(30).default(1) });
+const predictionBody = z.object({
+  innings: z.union([z.literal(1), z.literal(2)]),
+  over: z.int().min(1).max(20),
+  bucket: z.enum(predictionBuckets),
+});
 
 export function createApp(pool: Pool, options: AppOptions) {
   const app = express();
@@ -48,6 +56,30 @@ export function createApp(pool: Pool, options: AppOptions) {
   });
 
   app.use('/api/auth', auth.router);
+  app.get('/api/matches/:id/leaderboard', async (request, response) => {
+    const result = await listLeaderboard(pool, request.params.id);
+    if (!result) {
+      response.status(404).json({ error: 'Match not found' });
+      return;
+    }
+    response.json(result);
+  });
+
+  app.post('/api/matches/:id/predictions', auth.authenticate, express.json({ limit: '1kb' }),
+    async (request, response) => {
+      if (request.params.id !== 'demo') {
+        response.status(404).json({ error: 'Match not found' });
+        return;
+      }
+      const input = predictionBody.safeParse(request.body);
+      if (!input.success) {
+        response.status(400).json({ error: 'Enter a valid innings, over and runs bucket.' });
+        return;
+      }
+      const result = await options.enqueue(() => submitDemoPrediction(pool, response.locals.user.id, input.data));
+      response.status(result.status).json(result.body);
+    });
+
   app.post('/api/matches/:id/simulate', auth.authenticate, auth.requireAdmin, express.json({ limit: '1kb' }),
     async (request, response) => {
       if (request.params.id !== 'demo') {

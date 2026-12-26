@@ -1,10 +1,12 @@
 import { Pool } from 'pg';
 import request from 'supertest';
-import { afterAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Ball } from '../shared/cricket.ts';
+import type { PredictionBucket } from '../shared/predictions.ts';
 import { computeScorecard } from '../shared/scorecard.ts';
 import { createApp } from './app.ts';
 import { nextDemoBall } from './demo-match.ts';
+import { settleOver } from './predictions.ts';
 import { createSimulator } from './simulator.ts';
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
@@ -12,9 +14,15 @@ const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 describe.skipIf(!testDatabaseUrl)('match persistence and API on disposable PostgreSQL', () => {
   const pool = new Pool({ connectionString: testDatabaseUrl });
   const restartedPool = new Pool({ connectionString: testDatabaseUrl });
-  const simulator = createSimulator(pool);
+  const broadcast = vi.fn();
+  const simulator = createSimulator(pool, broadcast);
   const restarted = createSimulator(restartedPool);
-  const api = request(createApp(pool, { jwtSecret: 'match-test-only', advance: simulator.advance }));
+  const api = request(createApp(pool, {
+    jwtSecret: 'match-test-only', advance: simulator.advance, enqueue: simulator.enqueue,
+  }));
+  beforeEach(async () => {
+    await pool.query("DELETE FROM krikbuzz.predictions WHERE match_id = 'demo'; DELETE FROM krikbuzz.balls WHERE match_id = 'demo'");
+  });
   afterAll(() => Promise.all([pool.end(), restartedPool.end()]));
 
   test('returns the live demo and replays committed deliveries after rollback and restart', async () => {
@@ -86,4 +94,89 @@ describe.skipIf(!testDatabaseUrl)('match persistence and API on disposable Postg
       id: 'demo', cycleStartSeq: 5002, lastSeq: 5003, scorecard: computeScorecard([previous, saved]),
     }));
   });
+
+  test('locks on an illegal first delivery, scores extras and partial overs, and voids unplayed overs', async () => {
+    const cycle = 1;
+    const path = '/api/matches/demo/predictions';
+    const leaders = '/api/matches/demo/leaderboard';
+    const fans = await Promise.all(['Mira', 'Arun', 'Jean'].map(async (name) => {
+      const { body } = await api.post('/api/auth/signup').send({
+        name, email: `${name.toLowerCase()}-predictions@example.com`, password: 'test-password-only',
+      }).expect(201);
+      return body as { token: string; user: { id: string; name: string } };
+    }));
+
+    function pick(fan: number, innings: number, over: number, bucket: PredictionBucket) {
+      return api.post(path).set('Authorization', `Bearer ${fans[fan].token}`).send({ innings, over, bucket });
+    }
+
+    await api.post(path).send({ innings: 1, over: 2, bucket: '0-5' }).expect(401);
+    await pick(0, 1, 0, '0-5').expect(400);
+    await pick(0, 1, 10, '0-5').expect(400);
+    await api.post('/api/matches/unknown/predictions').set('Authorization', `Bearer ${fans[0].token}`)
+      .send({ innings: 1, over: 2, bucket: '0-5' }).expect(404);
+    await api.get('/api/matches/unknown/leaderboard').expect(404);
+    expect((await api.get(leaders).expect(200)).body).toEqual({ leaderboard: [] });
+
+    await simulator.advance(54);
+    const duplicates = await Promise.all([pick(0, 1, 10, '11+'), pick(0, 1, 10, '11+')]);
+    expect(duplicates.map(({ status }) => status).sort()).toEqual([201, 409]);
+    const [wide] = await restarted.advance();
+    expect(wide).toMatchObject({ innings: 1, over: 10, delivery: 1, legal: false });
+    await pick(1, 1, 10, '6-10').expect(409);
+    await simulator.advance(6);
+
+    // Over 15 has five runs off the bat and one extra, crossing a bucket boundary.
+    await simulator.advance(26);
+    expect((await pick(1, 1, 15, '6-10').expect(201)).body).toEqual({
+      prediction: { cycle, innings: 1, over: 15, bucket: '6-10' },
+    });
+    await pick(2, 1, 15, '11+').expect(201);
+    await simulator.advance(5);
+    await pool.query('ALTER TABLE krikbuzz.predictions ADD CONSTRAINT test_reject_settlement CHECK (over_number <> 15 OR points IS NULL)');
+    try {
+      await expect(simulator.advance()).rejects.toMatchObject({ code: '23514' });
+      expect((await api.get('/api/matches/demo/balls?since=92').expect(200)).body.balls).toEqual([]);
+    } finally {
+      await pool.query('ALTER TABLE krikbuzz.predictions DROP CONSTRAINT test_reject_settlement');
+    }
+    await simulator.advance();
+    const tied = fans.slice(0, 2).map(({ user }) => ({ userId: user.id, name: user.name, points: 10 }))
+      .sort((a, b) => a.userId.localeCompare(b.userId));
+    const scored = { leaderboard: [...tied, { userId: fans[2].user.id, name: 'Jean', points: 3 }] };
+    expect((await api.get(leaders).expect(200)).body).toEqual(scored);
+    const [closingBall, event] = broadcast.mock.lastCall!;
+    expect(event).toEqual(scored);
+    const client = await pool.connect();
+    try {
+      expect(await settleOver(client, 'demo', closingBall, nextDemoBall(closingBall))).toBeUndefined();
+    } finally {
+      client.release();
+    }
+    expect((await api.get(leaders).expect(200)).body).toEqual(scored);
+
+    await simulator.advance(25);
+    await pick(0, 1, 20, '0-5').expect(201);
+    await simulator.advance();
+    await pick(1, 2, 1, '0-5').expect(201);
+    await simulator.advance(110);
+    await pick(0, 2, 18, '0-5').expect(201);
+    await simulator.advance();
+    await pick(0, 2, 19, '11+').expect(201);
+    await simulator.advance(3);
+    expect((await pick(0, 1, 1, '0-5').expect(201)).body.prediction.cycle).toBe(cycle + 1);
+    const { rows } = await pool.query(`
+      SELECT innings, over_number AS "over", points, voided FROM krikbuzz.predictions
+      WHERE user_id = $1 AND cycle = $2 ORDER BY innings, over_number
+    `, [fans[0].user.id, cycle]);
+    expect(rows).toEqual([
+      { innings: 1, over: 10, points: 10, voided: false },
+      { innings: 1, over: 20, points: 10, voided: false },
+      { innings: 2, over: 18, points: 10, voided: false },
+      { innings: 2, over: 19, points: null, voided: true },
+    ]);
+    expect((await api.get(leaders).expect(200)).body.leaderboard[0]).toEqual({
+      userId: fans[0].user.id, name: 'Mira', points: 30,
+    });
+  }, 15_000);
 });

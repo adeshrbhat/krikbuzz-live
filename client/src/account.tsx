@@ -5,8 +5,10 @@ import type { AuthResponse } from '../../shared/auth.ts';
 const inputStyle = 'w-full rounded-lg border border-emerald-700 bg-black/20 px-3 py-2 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-300';
 const buttonStyle = 'rounded-lg border border-emerald-700 px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-300 disabled:opacity-60';
 
-export function Account() {
-  const [session, setSession] = useState<AuthResponse>();
+export function Account({ session, setSession }: {
+  session: AuthResponse | undefined;
+  setSession: (session: AuthResponse | undefined) => void;
+}) {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');

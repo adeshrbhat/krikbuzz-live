@@ -42,7 +42,7 @@ Phases 6–7 will use `GROQ_API_KEY`, `GROQ_MODEL`, `GEMINI_API_KEY`, and `GEMIN
 2. In the Render Dashboard, create a Blueprint connected to the `main` branch with `render.yaml` at the repository root. Confirm the web service is on the Free plan.
 3. Open the deployed service URL and check that `GET /api/health` returns `{"status":"ok"}`.
 
-Set Render's `DATABASE_URL` to the session pooler URI with `sslmode=verify-full` and a dedicated PostgreSQL login. The deployed `krikbuzz_runtime` role can read and lock match rows, read and write balls, and use the user columns granted by migration `002_auth_grants.sql`. Apply migrations separately with the database owner login. [Supabase database roles](https://supabase.com/docs/guides/database/postgres/roles)
+Set Render's `DATABASE_URL` to the session pooler URI with `sslmode=verify-full` and a dedicated PostgreSQL login. The deployed `krikbuzz_runtime` role can read and lock match rows, read and write balls, and use the columns granted by `002_auth_grants.sql` and `003_prediction_grants.sql`. Apply migrations separately with the database owner login before deploying the app. [Supabase database roles](https://supabase.com/docs/guides/database/postgres/roles)
 
 Upload the Supabase CA as a Render secret file named `supabase-ca.crt`, and set `NODE_EXTRA_CA_CERTS` to `/etc/secrets/supabase-ca.crt`. [Render secret files](https://render.com/docs/configure-environment-variables), [Node.js CA configuration](https://nodejs.org/api/cli.html#node_extra_ca_certsfile)
 
@@ -69,6 +69,14 @@ Wides and no-balls count toward the team score and bowler's runs without using a
 On Render, connect to `wss://<host>/ws?matchId=demo&since=123`. The server first subscribes, then replays retained balls with `seq > 123`, and finally flushes any arrivals it buffered during replay. It skips sequences it already sent. Omit `since` to subscribe to new balls only. Ball frames include `type: "ball"` and a `sentAt` Unix timestamp in milliseconds.
 
 The browser starts from an HTTP snapshot and reconnects with its last applied sequence using exponential backoff and jitter. The server pings connections every 30 seconds and drops stale or backed-up connections. If a reconnect falls behind retained history, the browser reloads the current scorecard. [Render WebSockets](https://render.com/docs/websocket)
+
+## Predictions and leaderboard
+
+Signed-in users can send `POST /api/matches/demo/predictions` with their bearer token and a body such as `{"innings":1,"over":2,"bucket":"6-10"}`. Buckets are `0-5`, `6-10`, and `11+`. The server assigns the cycle and returns `201` with `{prediction}`. The first attempted delivery locks an over, including a wide or no-ball. A closed over or duplicate pick returns `409`. An invalid input or a pick for a later over returns `400`.
+
+Before play starts, innings 1 over 1 is open. During play, the following over is open until its first delivery. During over 20, picks open for over 1 of the next innings or cycle. If an innings ends early, the partial over still scores and pending picks for unplayed overs are voided. All runs count, including extras. Exact picks earn 10 points, adjacent picks earn 3, and opposite picks earn 0.
+
+Anyone can read `GET /api/matches/demo/leaderboard`. The `{leaderboard}` array contains `userId`, `name`, and total `points` for each user with a scored prediction across demo cycles. Entries sort by descending points and then ascending user ID. When points settle, the demo WebSocket sends `{type:"leaderboard",matchId:"demo",leaderboard}` after the ball commits. The browser refreshes the standings on reconnect.
 
 ## Load test
 

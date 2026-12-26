@@ -20,7 +20,7 @@ describe.skipIf(!testDatabaseUrl)('auth and roles on disposable PostgreSQL', () 
     latest = nextDemoBall(latest);
     return latest;
   }));
-  const options = { jwtSecret, advance };
+  const options = { jwtSecret, advance, enqueue: <T,>(work: () => Promise<T>) => work() };
   const api = request(createApp(pool, options));
   afterAll(() => pool.end());
 

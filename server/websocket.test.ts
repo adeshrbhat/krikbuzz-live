@@ -4,6 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import type { Ball, BallMessage, BallsResponse } from '../shared/cricket.ts';
+import type { LeaderboardMessage } from '../shared/predictions.ts';
 import { nextDemoBall } from './demo-match.ts';
 import { attachBallHub } from './websocket.ts';
 
@@ -17,9 +18,9 @@ async function startHub(readBalls: Parameters<typeof attachBallHub>[1]) {
   await once(server, 'listening');
   const url = `ws://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-  function connect(path: string, autoPong = true) {
+  function connect<Message = BallMessage>(path: string, autoPong = true) {
     const socket = new WebSocket(url + path, { autoPong });
-    const received: BallMessage[] = [];
+    const received: Message[] = [];
     socket.on('message', (data) => received.push(JSON.parse(data.toString())));
     socket.on('error', () => {});
     return { socket, received };
@@ -30,8 +31,29 @@ async function startHub(readBalls: Parameters<typeof attachBallHub>[1]) {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 
-  return { connect, close, publish: hub.publish };
+  return { connect, close, publish: hub.publish, publishLeaderboard: hub.publishLeaderboard };
 }
+
+test('publishes leaderboard updates to the match without moving the ball cursor', async () => {
+  const hub = await startHub(async () => ({ balls: [] }));
+  try {
+    const demo = hub.connect<BallMessage | LeaderboardMessage>('/ws?matchId=demo&since=0');
+    const other = hub.connect('/ws?matchId=another');
+    await Promise.all([once(demo.socket, 'open'), once(other.socket, 'open')]);
+    const response = { leaderboard: [{ userId: 'fan-id', name: 'Fan', points: 10 }] };
+    hub.publish('demo', fixture[0]);
+    hub.publishLeaderboard('demo', response);
+    hub.publish('demo', fixture[1]);
+    await vi.waitFor(() => expect(demo.received).toEqual([
+      { ...fixture[0], type: 'ball', sentAt: expect.any(Number) },
+      { type: 'leaderboard', matchId: 'demo', ...response },
+      { ...fixture[1], type: 'ball', sentAt: expect.any(Number) },
+    ]));
+    expect(other.received).toEqual([]);
+  } finally {
+    await hub.close();
+  }
+});
 
 test('reconnect replays missed balls once, even when deliveries arrive during replay', async () => {
   const committed = [fixture[0]];
