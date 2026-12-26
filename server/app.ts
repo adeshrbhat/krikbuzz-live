@@ -11,6 +11,7 @@ export function createApp(pool: Pool) {
   app.disable('x-powered-by');
 
   app.get('/api/health', (_request, response) => {
+    response.set('X-Server-Time', String(Date.now()));
     response.json({ status: 'ok' } satisfies HealthResponse);
   });
 

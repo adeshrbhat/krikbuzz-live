@@ -33,7 +33,32 @@ async function lastSeq() {
   return demo.lastSeq;
 }
 
-type Receipt = { seq: number; latency: number };
+const localTime = () => performance.timeOrigin + performance.now();
+
+async function clockBounds() {
+  let lower = -Infinity;
+  let upper = Infinity;
+  for (let probe = 0; probe < 4; probe++) {
+    const start = localTime();
+    const response = await fetch(new URL('/api/health', http), {
+      cache: 'no-store',
+      signal: AbortSignal.timeout(10_000),
+    });
+    const end = localTime();
+    const serverTime = Number(response.headers.get('X-Server-Time'));
+    await response.arrayBuffer();
+    if (!response.ok || !Number.isSafeInteger(serverTime) || serverTime <= 0) {
+      throw new Error('The health endpoint must return a valid X-Server-Time header to measure delivery latency.');
+    }
+    // The server generated the timestamp between these two client readings.
+    lower = Math.max(lower, serverTime - end - 1);
+    upper = Math.min(upper, serverTime - start + 1);
+  }
+  if (lower > upper) throw new Error('Server clock changed during calibration.');
+  return { lower, upper };
+}
+
+type Receipt = { seq: number; unadjustedMs: number };
 type Client = { socket: WebSocket; receipts: Receipt[] };
 const clients: Client[] = [];
 let invalidMessages = 0;
@@ -47,7 +72,7 @@ try {
     clients.push({ socket, receipts });
     socket.on('error', () => {});
     socket.on('message', (data) => {
-      const receivedAt = Date.now();
+      const receivedAt = localTime();
       try {
         const message: BallMessage | null = JSON.parse(data.toString());
         if (message?.type !== 'ball') return;
@@ -55,7 +80,7 @@ try {
           invalidMessages++;
           return;
         }
-        receipts.push({ seq: message.seq, latency: receivedAt - message.sentAt });
+        receipts.push({ seq: message.seq, unadjustedMs: receivedAt - message.sentAt });
       } catch {
         invalidMessages++;
       }
@@ -64,10 +89,18 @@ try {
   }
   await Promise.all(connections);
 
+  const clockStart = await clockBounds();
   const startSeq = await lastSeq();
   await delay(duration * 1000);
   const endSeq = await lastSeq();
   await delay(1_200); // Count late arrivals separately from missed balls.
+  const clockEnd = await clockBounds();
+  if (Math.max(clockStart.lower, clockEnd.lower) > Math.min(clockStart.upper, clockEnd.upper)) {
+    throw new Error('Clock offsets changed during the test. Rerun the benchmark.');
+  }
+  const offsetLower = Math.min(clockStart.lower, clockEnd.lower);
+  const offsetUpper = Math.max(clockStart.upper, clockEnd.upper);
+  const offsetEstimate = (offsetLower + offsetUpper) / 2;
 
   const expected = endSeq - startSeq;
   let received = 0;
@@ -77,7 +110,7 @@ try {
   for (const { receipts } of clients) {
     const seen = new Set<number>();
     let last = startSeq;
-    for (const { seq, latency } of receipts) {
+    for (const { seq, unadjustedMs } of receipts) {
       if (seq <= startSeq || seq > endSeq) continue;
       if (seq < last) outOfOrder++;
       last = seq;
@@ -85,24 +118,31 @@ try {
         duplicates++;
       } else {
         seen.add(seq);
-        latencies.push(latency);
+        latencies.push(unadjustedMs);
       }
     }
     received += seen.size;
   }
 
   latencies.sort((a, b) => a - b);
-  const percentile = (p: number) => latencies[Math.ceil(p * latencies.length) - 1] ?? null;
+  const estimated = (ms: number | undefined) => ms === undefined ? null : Math.max(0, Math.round(ms + offsetEstimate));
+  const percentile = (p: number) => estimated(latencies[Math.ceil(p * latencies.length) - 1]);
   const missed = expected * clients.length - received;
-  const late = latencies.filter((latency) => latency > 1000).length;
+  const upperBound = (ms: number) => Math.max(0, Math.ceil(ms + offsetUpper + 1));
+  const overOneSecondBound = latencies.filter((ms) => upperBound(ms) > 1000).length;
+  const slowest = latencies.at(-1);
   const disconnected = clients.filter(({ socket }) => socket.readyState !== WebSocket.OPEN).length;
   console.log(JSON.stringify({
     clients: clients.length, durationSeconds: duration, startSeq, endSeq,
-    expectedPerClient: expected, received, missed, duplicates, outOfOrder, late,
+    expectedPerClient: expected, received, missed, duplicates, outOfOrder, overOneSecondBound,
     disconnected, invalidMessages,
-    deliveryMs: { min: latencies[0] ?? null, p50: percentile(0.5), p95: percentile(0.95), max: latencies.at(-1) ?? null },
+    clockOffsetMs: { lower: Math.floor(offsetLower), upper: Math.ceil(offsetUpper) },
+    deliveryMs: {
+      min: estimated(latencies[0]), p50: percentile(0.5), p95: percentile(0.95), max: estimated(slowest),
+      maxWithClockUncertainty: slowest === undefined ? null : upperBound(slowest),
+    },
   }, null, 2));
-  if (expected < 1 || missed || duplicates || outOfOrder || late || disconnected || invalidMessages) {
+  if (expected < 1 || missed || duplicates || outOfOrder || overOneSecondBound || disconnected || invalidMessages) {
     process.exitCode = 1;
   }
 } finally {

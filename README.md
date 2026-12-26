@@ -66,6 +66,6 @@ The browser starts from an HTTP snapshot and reconnects with its last applied se
 npm run load:test -- https://krikbuzz-live-yxpv.onrender.com 30
 ```
 
-The script opens 50 viewers and compares each viewer's receipts with the persisted sequence range. It reports missing balls, duplicates, out-of-order delivery, and latency percentiles. It exits nonzero if any viewer disconnects, loses a ball, or receives one after a second. Delivery timings compare the server's clock with the load generator's clock.
+The script opens 50 viewers and compares each viewer's receipts with the persisted sequence range. It estimates delivery latency using the health endpoint's `X-Server-Time` header and reports a worst-case bound that includes clock uncertainty. It exits nonzero if any viewer disconnects, misses a ball, sees a duplicate or out-of-order delivery, or exceeds the one-second delivery bound.
 
 See the [phase checklist and contract assumptions](docs/PROGRESS.md).
