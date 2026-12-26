@@ -4,8 +4,8 @@
 | --- | --- | --- |
 | 1 | Scaffold, health endpoint, migrations, CI, free Render deploy | Complete and verified |
 | 2 | Simulator, scorecard, matches and balls API | Complete and verified |
-| 3 | WebSocket hub, replay, live UI, load test | Verified locally. Render deploy pending. |
-| 4 | Auth and roles | Pending |
+| 3 | WebSocket hub, replay, live UI, load test | Complete and verified |
+| 4 | Auth and roles | Pending approval |
 | 5 | Predictions and leaderboard | Pending |
 | 6 | Chat and moderation | Pending |
 | 7 | Commentary and Ask the match | Pending |
@@ -42,7 +42,9 @@ The seven tests and production build passed on Node.js 26.15.1. Render connects 
 - [x] Add a live scorecard, delivery feed, and reconnect handling.
 - [x] Add a 50-viewer load-test script.
 - [x] Verify replay during reconnect, including a delivery arriving during replay.
-- [ ] Verify the deployed UI and 50-viewer load target.
+- [x] Verify the deployed UI at 360 px and the 50-viewer load target.
+
+The 30-second run against Render received all 650 expected deliveries across 50 viewers, with zero misses, duplicates, or out-of-order messages. Estimated p95 delivery latency was 151 ms. The slowest delivery was bounded at 484 ms including clock uncertainty. A separate live reconnect resumed at the next sequence and replayed both missed balls. All 10 tests and the production build passed. [Phase 3 CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51938701121)
 
 ## Contract assumptions for later phases
 
