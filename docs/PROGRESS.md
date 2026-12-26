@@ -1,0 +1,34 @@
+# Krikbuzz Live progress
+
+| Phase | Deliverable | Status |
+| --- | --- | --- |
+| 1 | Scaffold, health endpoint, migrations, CI, free Render deploy | Verified locally. Hosted setup pending. |
+| 2 | Simulator, scorecard, matches and balls API | Pending approval |
+| 3 | WebSocket hub, replay, live UI, load test | Pending |
+| 4 | Auth and roles | Pending |
+| 5 | Predictions and leaderboard | Pending |
+| 6 | Chat and moderation | Pending |
+| 7 | Commentary and Ask the match | Pending |
+| 8 | UI polish, accessibility, integration tests, docs, live load test | Pending |
+| 9 | Conditional enhancements | Pending |
+
+## Phase 1 checklist
+
+- [x] Add the Express service, React/Vite/Tailwind shell, and health endpoint.
+- [x] Add the initial PostgreSQL migration and live `demo` record.
+- [x] Add CI and a free Render Blueprint.
+- [x] Verify the health contract and production HTTP on Node.js 26.15.1.
+- [x] Verify concurrent migration runs, a repeat run, and the live seed on local PostgreSQL 17.
+- [ ] Apply the migration to the hosted Supabase project.
+- [ ] Deploy and verify HTTPS health on Render.
+- [ ] Verify the GitHub Actions run after the commit is pushed.
+
+Hosted setup requires a GitHub repository connected to Render and a Supabase session-pooler URI for the migration.
+
+## Contract assumptions for later phases
+
+- Ball replay uses an exclusive nonnegative integer `since` cursor. When omitted, HTTP returns retained history and WebSocket streams new balls only. If a cursor predates retention, replay starts at the oldest retained ball. The simulator will keep the newest 5,000 demo balls and every ball in the current cycle.
+- Overs and deliveries are one-based. Delivery counts attempted balls within an over, including wides and no-balls. The legal flag determines progress toward six legal balls.
+- For response shapes left open by the spec, use `{matches}` and `{leaderboard}` envelopes, and camelCase JSON fields such as `batRuns` and `extraType`. A WebSocket ball is the same ball record with `type: "ball"`. Unknown match IDs return 404.
+- Read-only match data and the WebSocket are public. Bearer auth applies to the match POST actions. Successful signup, prediction, and chat creation return 201. Successful login, Ask, and simulate return 200.
+- The `demo` match stays `live` across cycles. Render's idle sleep and restarts interrupt the in-process timer. Restart resumes from the last persisted ball.
