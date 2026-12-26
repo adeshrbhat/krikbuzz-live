@@ -2,13 +2,26 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import type { ErrorRequestHandler } from 'express';
 import type { Pool } from 'pg';
+import { z } from 'zod';
+import type { Ball, BallsResponse } from '../shared/cricket.ts';
 import type { HealthResponse } from '../shared/health.ts';
+import { createAuth } from './auth.ts';
 import { listBalls, listMatches } from './matches.ts';
 import { parseReplayCursor } from './replay-cursor.ts';
 
-export function createApp(pool: Pool) {
+type AppOptions = {
+  jwtSecret: string;
+  advance: (count: number) => Promise<Ball[]>;
+  behindRenderProxy?: boolean;
+};
+
+const simulateBody = z.object({ count: z.int().min(1).max(30).default(1) });
+
+export function createApp(pool: Pool, options: AppOptions) {
   const app = express();
   app.disable('x-powered-by');
+  if (options.behindRenderProxy) app.set('trust proxy', 1);
+  const auth = createAuth(pool, options.jwtSecret);
 
   app.get('/api/health', (_request, response) => {
     response.set('X-Server-Time', String(Date.now()));
@@ -34,6 +47,22 @@ export function createApp(pool: Pool) {
     response.json(result);
   });
 
+  app.use('/api/auth', auth.router);
+  app.post('/api/matches/:id/simulate', auth.authenticate, auth.requireAdmin, express.json({ limit: '1kb' }),
+    async (request, response) => {
+      if (request.params.id !== 'demo') {
+        response.status(404).json({ error: 'Match not found' });
+        return;
+      }
+      const hasBody = Boolean(request.get('Transfer-Encoding')) || Number(request.get('Content-Length')) > 0;
+      const input = simulateBody.safeParse(hasBody ? request.body : {});
+      if (!input.success) {
+        response.status(400).json({ error: 'count must be an integer from 1 to 30' });
+        return;
+      }
+      response.json({ balls: await options.advance(input.data.count) } satisfies BallsResponse);
+    });
+
   app.use('/api', (_request, response) => {
     response.status(404).json({ error: 'Not found' });
   });
@@ -43,8 +72,12 @@ export function createApp(pool: Pool) {
       response.status(400).json({ error: 'Invalid URL' });
       return;
     }
-    console.error('Could not read match data.', error?.code ?? '');
-    response.status(503).json({ error: 'Match data is temporarily unavailable' });
+    if (error?.type === 'entity.parse.failed' || error?.type === 'entity.too.large') {
+      response.status(error.status).json({ error: 'Invalid or oversized JSON body.' });
+      return;
+    }
+    console.error('Could not complete API request.', error?.code ?? '');
+    response.status(503).json({ error: 'The service is temporarily unavailable' });
   };
   app.use('/api', apiError);
   app.use(express.static(fileURLToPath(new URL('../dist/client/', import.meta.url))));

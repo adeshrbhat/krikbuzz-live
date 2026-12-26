@@ -4,7 +4,7 @@ Krikbuzz Live is a real-time cricket match centre in development. One Express se
 
 ## Run locally
 
-Use the Node.js version pinned in `.node-version`. Copy `.env.example` to `.env` and set the database connection before running these commands.
+Use the Node.js version pinned in `.node-version`. Copy `.env.example` to `.env` and set the database connection and JWT secret before running these commands.
 
 ```sh
 npm ci
@@ -31,8 +31,10 @@ Run `npm run db:migrate` from your workstation. It applies pending SQL files fro
 | `PORT` | HTTP port. Defaults to 3000. Render supplies its own value. |
 | `DATABASE_URL` | Required PostgreSQL connection URI for the service and migrations. |
 | `TEST_DATABASE_URL` | Disposable database for integration tests. GitHub Actions sets it automatically. |
+| `JWT_SECRET` | Required random signing secret. Generate at least 32 random bytes. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Set both to seed the admin at startup. The admin password is updated on restart if the configured value changes. |
 
-Phase 4 will use `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` for auth and admin seeding. Phases 6–7 will use `GROQ_API_KEY`, `GROQ_MODEL`, `GEMINI_API_KEY`, and `GEMINI_MODEL`. Candidate free models are `openai/gpt-oss-20b` and `gemini-3.5-flash-lite`. Verify model availability and active quotas with the provider accounts when wiring them up. [Groq limits](https://console.groq.com/docs/rate-limits), [Gemini limits](https://aistudio.google.com/docs/rate-limits)
+Phases 6–7 will use `GROQ_API_KEY`, `GROQ_MODEL`, `GEMINI_API_KEY`, and `GEMINI_MODEL`. Candidate free models are `openai/gpt-oss-20b` and `gemini-3.5-flash-lite`. Verify model availability and active quotas with the provider accounts when wiring them up. [Groq limits](https://console.groq.com/docs/rate-limits), [Gemini limits](https://aistudio.google.com/docs/rate-limits)
 
 ## Deploy on Render
 
@@ -40,11 +42,19 @@ Phase 4 will use `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` for auth and 
 2. In the Render Dashboard, create a Blueprint connected to the `main` branch with `render.yaml` at the repository root. Confirm the web service is on the Free plan.
 3. Open the deployed service URL and check that `GET /api/health` returns `{"status":"ok"}`.
 
-Set Render's `DATABASE_URL` to the session pooler URI with `sslmode=verify-full` and a dedicated PostgreSQL login. The deployed `krikbuzz_runtime` role can read and lock match rows and read, insert, and prune balls. Apply migrations separately with the database owner login. [Supabase database roles](https://supabase.com/docs/guides/database/postgres/roles)
+Set Render's `DATABASE_URL` to the session pooler URI with `sslmode=verify-full` and a dedicated PostgreSQL login. The deployed `krikbuzz_runtime` role can read and lock match rows, read and write balls, and use the user columns granted by migration `002_auth_grants.sql`. Apply migrations separately with the database owner login. [Supabase database roles](https://supabase.com/docs/guides/database/postgres/roles)
 
 Upload the Supabase CA as a Render secret file named `supabase-ca.crt`, and set `NODE_EXTRA_CA_CERTS` to `/etc/secrets/supabase-ca.crt`. [Render secret files](https://render.com/docs/configure-environment-variables), [Node.js CA configuration](https://nodejs.org/api/cli.html#node_extra_ca_certsfile)
 
 Render Free idles after 15 minutes without inbound traffic, so simulation pauses while the service sleeps and resumes after startup. [Render Free limits](https://render.com/docs/free)
+
+## Accounts and admin use
+
+Any visitor can watch the match. Signup always creates a fan account. The auth API returns a bearer token valid for 12 hours. The browser keeps the token in memory, so reloading or logging out ends the browser session. Login allows five attempts per IP per minute and then returns `429` with `Retry-After`.
+
+Set `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in Render's environment settings before deploying authentication. Generate the signing secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Use a strong admin password within bcrypt's 72-byte limit. Choose an email that has not been registered as a fan. [bcrypt limits](https://github.com/kelektiv/node.bcrypt.js#security-issues-and-concerns)
+
+Log in as the admin and select **Advance one ball**. API clients can send `POST /api/matches/demo/simulate` with an `Authorization: Bearer <token>` header and an optional JSON body such as `{"count":3}`. The count defaults to one and must be an integer from 1 to 30. The response contains the saved balls.
 
 ## Demo simulation and replay
 

@@ -14,7 +14,7 @@ describe.skipIf(!testDatabaseUrl)('match persistence and API on disposable Postg
   const restartedPool = new Pool({ connectionString: testDatabaseUrl });
   const simulator = createSimulator(pool);
   const restarted = createSimulator(restartedPool);
-  const api = request(createApp(pool));
+  const api = request(createApp(pool, { jwtSecret: 'match-test-only', advance: simulator.advance }));
   afterAll(() => Promise.all([pool.end(), restartedPool.end()]));
 
   test('returns the live demo and replays committed deliveries after rollback and restart', async () => {

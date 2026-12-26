@@ -8,7 +8,8 @@ afterAll(() => pool.end());
 
 test('GET /api/health returns the exact health contract', async () => {
   const before = Date.now();
-  const response = await request(createApp(pool)).get('/api/health');
+  const response = await request(createApp(pool, { jwtSecret: 'health-test-only', advance: async () => [] }))
+    .get('/api/health');
 
   expect(response.status).toBe(200);
   expect(response.headers['content-type']).toMatch(/^application\/json\b/);

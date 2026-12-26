@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import type { Ball } from '../../shared/cricket.ts';
 import { computeScorecard } from '../../shared/scorecard.ts';
+import { Account } from './account.tsx';
 import { useLiveMatch } from './live-match.ts';
 import './styles.css';
 
@@ -55,6 +56,8 @@ function App() {
           </p>
         )}
       </section>
+
+      <Account />
 
       {snapshot && (
         <section aria-labelledby="latest-deliveries">

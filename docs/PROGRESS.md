@@ -5,7 +5,7 @@
 | 1 | Scaffold, health endpoint, migrations, CI, free Render deploy | Complete and verified |
 | 2 | Simulator, scorecard, matches and balls API | Complete and verified |
 | 3 | WebSocket hub, replay, live UI, load test | Complete and verified |
-| 4 | Auth and roles | Pending approval |
+| 4 | Auth and roles | Verified locally. Hosted setup pending. |
 | 5 | Predictions and leaderboard | Pending |
 | 6 | Chat and moderation | Pending |
 | 7 | Commentary and Ask the match | Pending |
@@ -45,6 +45,14 @@ The seven tests and production build passed on Node.js 26.15.1. Render connects 
 - [x] Verify the deployed UI at 360 px and the 50-viewer load target.
 
 The 30-second run against Render received all 650 expected deliveries across 50 viewers, with zero misses, duplicates, or out-of-order messages. Estimated p95 delivery latency was 151 ms. The slowest delivery was bounded at 484 ms including clock uncertainty. A separate live reconnect resumed at the next sequence and replayed both missed balls. All 10 tests and the production build passed. [Phase 3 CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51938701121)
+
+## Phase 4 checklist
+
+- [x] Add bcrypt signup and login, verified bearer tokens, and login rate limiting.
+- [x] Seed the configured admin and gate manual simulation on the stored role.
+- [x] Add accessible login, signup, logout, and an admin control to the scorecard.
+- [x] Verify auth and role failures and run tests against disposable PostgreSQL.
+- [ ] Apply hosted permissions, configure Render secrets, and verify the live auth flow.
 
 ## Contract assumptions for later phases
 
