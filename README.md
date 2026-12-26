@@ -1,19 +1,22 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time cricket match centre in development. Phase 1 serves the React shell and the health endpoint from a single Express service.
+Krikbuzz Live is a real-time cricket match centre in development. One Express service runs the demo simulator and serves the scorecard and match APIs.
 
 ## Run locally
 
-Use the Node.js LTS version pinned in `.node-version` to install, verify, and start the app.
+Use the Node.js version pinned in `.node-version`. Copy `.env.example` to `.env` and set the database connection before running these commands.
 
 ```sh
 npm ci
+npm run db:migrate
 npm test
 npm run build
 npm start
 ```
 
 Open [the app](http://localhost:3000) and [the health endpoint](http://localhost:3000/api/health). Health returns HTTP 200 and `{"status":"ok"}`.
+
+To include database integration tests in `npm test`, set `TEST_DATABASE_URL` in the shell to a freshly migrated, disposable PostgreSQL database. The tests insert demo history and temporarily add a constraint to verify rollback.
 
 For live editing, run `npm run dev` and `npm run dev:client` in separate terminals. Open the URL printed by Vite. Its development proxy sends API requests to Express on port 3000 by default.
 
@@ -26,7 +29,8 @@ Run `npm run db:migrate` from your workstation. It applies pending SQL files fro
 | Variable | Use |
 | --- | --- |
 | `PORT` | HTTP port. Defaults to 3000. Render supplies its own value. |
-| `DATABASE_URL` | PostgreSQL connection URI for migrations. Required to run them. |
+| `DATABASE_URL` | Required PostgreSQL connection URI for the service and migrations. |
+| `TEST_DATABASE_URL` | Disposable database for integration tests. GitHub Actions sets it automatically. |
 
 Phase 4 will use `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` for auth and admin seeding. Phases 6–7 will use `GROQ_API_KEY`, `GROQ_MODEL`, `GEMINI_API_KEY`, and `GEMINI_MODEL`. Candidate free models are `openai/gpt-oss-20b` and `gemini-3.5-flash-lite`. Verify model availability and active quotas with the provider accounts when wiring them up. [Groq limits](https://console.groq.com/docs/rate-limits), [Gemini limits](https://aistudio.google.com/docs/rate-limits)
 
@@ -36,6 +40,14 @@ Phase 4 will use `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` for auth and 
 2. In the Render Dashboard, create a Blueprint connected to the `main` branch with `render.yaml` at the repository root. Confirm the web service is on the Free plan.
 3. Open the deployed service URL and check that `GET /api/health` returns `{"status":"ok"}`.
 
-The Phase 1 health check and client shell can deploy before Supabase is connected. Apply migrations separately from a workstation before enabling the simulator. Render Free idles after 15 minutes without inbound traffic, so simulation will pause while the service sleeps and resume after startup. [Render Blueprint setup](https://render.com/docs/infrastructure-as-code), [Render Free limits](https://render.com/docs/free)
+Set `DATABASE_URL` in Render's environment settings and apply migrations separately from a workstation. Render Free idles after 15 minutes without inbound traffic, so simulation pauses while the service sleeps and resumes after startup. [Render Blueprint setup](https://render.com/docs/infrastructure-as-code), [Render Free limits](https://render.com/docs/free)
+
+## Demo simulation and replay
+
+`GET /api/matches` includes the current cycle's scorecard. `GET /api/matches/demo/balls?since=123` returns retained balls with sequence numbers greater than 123 in ascending order. Omit `since` for all retained balls.
+
+The simulator plays the same seeded T20 match every cycle. It commits each ball and prunes older history in one transaction. It keeps the newest 5,000 balls and every ball in the active cycle. On restart, it uses the most recent persisted ball to resume the match with the next sequence number. Keep the seeded fixture stable once balls have been persisted.
+
+Wides and no-balls count toward the team score and bowler's runs without using a legal delivery. Byes and leg byes count toward the team score. The scorecard separates those extras from the bowler's no-ball penalty when they occur on the same ball. [MCC Laws of Cricket](https://www.lords.org/mcc/the-laws-of-cricket)
 
 See the [phase checklist and contract assumptions](docs/PROGRESS.md).

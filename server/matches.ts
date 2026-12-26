@@ -1,0 +1,93 @@
+import type { Pool } from 'pg';
+import type { Ball, BallsResponse, MatchesResponse } from '../shared/cricket.ts';
+import { computeScorecard } from '../shared/scorecard.ts';
+import { nextDemoBall } from './demo-match.ts';
+
+const demoId = 'demo';
+const retention = 5_000;
+const ballColumns = `
+  seq, cycle, innings, over_number AS "over", delivery, legal, batter, bowler,
+  bat_runs AS "batRuns", extra_runs AS "extraRuns", extra_type AS "extraType",
+  wicket_type AS "wicketType", player_out AS "playerOut"
+`;
+
+export async function listMatches(pool: Pool): Promise<MatchesResponse> {
+  type MatchRow = { id: string; homeTeam: string; awayTeam: string; status: string; balls: Ball[] | null };
+  const { rows } = await pool.query<MatchRow>(`
+    SELECT m.id, m.home_team AS "homeTeam", m.away_team AS "awayTeam", m.status,
+      (SELECT json_agg(ball ORDER BY seq) FROM (
+        SELECT ${ballColumns} FROM krikbuzz.balls
+        WHERE match_id = m.id AND cycle = (
+          SELECT cycle FROM krikbuzz.balls WHERE match_id = m.id ORDER BY seq DESC LIMIT 1
+        )
+      ) AS ball) AS balls
+    FROM krikbuzz.matches AS m
+    ORDER BY m.id
+  `);
+
+  return {
+    matches: rows.map(({ balls, ...match }) => ({
+      ...match,
+      cycleStartSeq: balls?.[0]?.seq ?? 1,
+      lastSeq: balls?.at(-1)?.seq ?? 0,
+      scorecard: computeScorecard(balls ?? []),
+    })),
+  };
+}
+
+export async function listBalls(pool: Pool, matchId: string, since: number): Promise<BallsResponse | null> {
+  const { rows } = await pool.query<{ balls: Ball[] | null }>(`
+    SELECT (SELECT json_agg(ball ORDER BY seq) FROM (
+      SELECT ${ballColumns} FROM krikbuzz.balls
+      WHERE match_id = m.id AND seq > $2::bigint
+    ) AS ball) AS balls
+    FROM krikbuzz.matches AS m
+    WHERE m.id = $1
+  `, [matchId, since]);
+
+  return rows[0] ? { balls: rows[0].balls ?? [] } : null;
+}
+
+export async function appendDemoBall(pool: Pool): Promise<Ball> {
+  const client = await pool.connect();
+  let discard = false;
+
+  try {
+    await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
+    // Take the match lock before reading the last ball so overlapping processes see the last commit.
+    const match = await client.query('SELECT id FROM krikbuzz.matches WHERE id = $1 FOR UPDATE', [demoId]);
+    if (!match.rowCount) throw new Error('The demo match is missing. Apply the database migrations.');
+
+    const { rows } = await client.query<Ball>(`
+      SELECT ${ballColumns} FROM krikbuzz.balls WHERE match_id = $1 ORDER BY seq DESC LIMIT 1
+    `, [demoId]);
+    const ball = nextDemoBall(rows[0]);
+    await client.query(`
+      INSERT INTO krikbuzz.balls (
+        match_id, seq, cycle, innings, over_number, delivery, legal, batter, bowler,
+        bat_runs, extra_runs, extra_type, wicket_type, player_out
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+    `, [
+      demoId, ball.seq, ball.cycle, ball.innings, ball.over, ball.delivery, ball.legal, ball.batter,
+      ball.bowler, ball.batRuns, ball.extraRuns, ball.extraType, ball.wicketType, ball.playerOut,
+    ]);
+
+    if (ball.seq > retention) {
+      await client.query(`
+        DELETE FROM krikbuzz.balls WHERE match_id = $1 AND seq <= $2 AND cycle < $3
+      `, [demoId, ball.seq - retention, ball.cycle]);
+    }
+
+    await client.query('COMMIT');
+    return ball;
+  } catch (error) {
+    try {
+      await client.query('ROLLBACK');
+    } catch {
+      discard = true;
+    }
+    throw error;
+  } finally {
+    client.release(discard);
+  }
+}

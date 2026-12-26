@@ -3,7 +3,7 @@
 | Phase | Deliverable | Status |
 | --- | --- | --- |
 | 1 | Scaffold, health endpoint, migrations, CI, free Render deploy | Complete and verified |
-| 2 | Simulator, scorecard, matches and balls API | Pending approval |
+| 2 | Simulator, scorecard, matches and balls API | Verified locally. Render deploy pending. |
 | 3 | WebSocket hub, replay, live UI, load test | Pending |
 | 4 | Auth and roles | Pending |
 | 5 | Predictions and leaderboard | Pending |
@@ -26,6 +26,13 @@
 Supabase and Render are in Virginia. Render stores the session-pooler URI as `DATABASE_URL`. The phase 2 simulator will be the first deployed process to use that connection.
 
 [Live app](https://krikbuzz-live-yxpv.onrender.com/) · [Health endpoint](https://krikbuzz-live-yxpv.onrender.com/api/health) · [Deployment CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51932592190)
+
+## Phase 2 checklist
+
+- [x] Build the seeded simulator and store each delivery before returning it.
+- [x] Add match and ball replay endpoints, a shared scorecard, and a score snapshot.
+- [x] Verify cricket scoring, database rollback, concurrent ball writes, restart recovery, and retention.
+- [ ] Verify the deployed simulator against the hosted database.
 
 ## Contract assumptions for later phases
 

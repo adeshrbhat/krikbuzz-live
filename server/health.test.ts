@@ -1,9 +1,13 @@
+import { Pool } from 'pg';
 import request from 'supertest';
-import { expect, test } from 'vitest';
-import { app } from './app.ts';
+import { afterAll, expect, test } from 'vitest';
+import { createApp } from './app.ts';
+
+const pool = new Pool();
+afterAll(() => pool.end());
 
 test('GET /api/health returns the exact health contract', async () => {
-  const response = await request(app).get('/api/health');
+  const response = await request(createApp(pool)).get('/api/health');
 
   expect(response.status).toBe(200);
   expect(response.headers['content-type']).toMatch(/^application\/json\b/);
