@@ -5,8 +5,8 @@
 | 1 | Scaffold, health endpoint, migrations, CI, free Render deploy | Complete and verified |
 | 2 | Simulator, scorecard, matches and balls API | Complete and verified |
 | 3 | WebSocket hub, replay, live UI, load test | Complete and verified |
-| 4 | Auth and roles | Verified locally. Hosted setup pending. |
-| 5 | Predictions and leaderboard | Pending |
+| 4 | Auth and roles | Complete and verified |
+| 5 | Predictions and leaderboard | Pending approval |
 | 6 | Chat and moderation | Pending |
 | 7 | Commentary and Ask the match | Pending |
 | 8 | UI polish, accessibility, integration tests, docs, live load test | Pending |
@@ -52,7 +52,9 @@ The 30-second run against Render received all 650 expected deliveries across 50 
 - [x] Seed the configured admin and gate manual simulation on the stored role.
 - [x] Add accessible login, signup, logout, and an admin control to the scorecard.
 - [x] Verify auth and role failures and run tests against disposable PostgreSQL.
-- [ ] Apply hosted permissions, configure Render secrets, and verify the live auth flow.
+- [x] Apply hosted permissions, configure Render secrets, and verify the live auth flow.
+
+All 14 tests and the production build passed. On Render, the admin signed in at 360 px, advanced a ball that appeared in the live feed, and logged out. The live simulator endpoint rejects signed-out requests with 401. The local integration tests verify fan requests receive 403 and the login throttle returns 429. [Phase 4 CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51966858807)
 
 ## Contract assumptions for later phases
 
