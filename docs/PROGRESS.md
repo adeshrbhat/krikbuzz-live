@@ -73,7 +73,9 @@ All 18 tests and the production build passed on Node.js 26.15.1. The restricted 
 - [x] Verify validation, moderation, quota fallback, persistence, and live chat delivery locally.
 - [x] Apply and verify the scoped Supabase chat migration.
 - [ ] Configure and verify Groq and Gemini moderation on Render.
-- [ ] Check chat at 360 px and verify production delivery and moderation.
+- [x] Check chat at 360 px and verify production delivery, history, and word-list moderation.
+
+All 22 tests and the production build passed. Render deployed `15fbbd8`. At 360 px, a fan sent a message by keyboard and a separate signed-out viewer received it live. Reloading confirmed the approved message was saved and the rejected message was absent. Groq and Gemini passed adapter tests with simulated provider responses. Production currently uses the word list while provider account setup is pending. [Phase 6 CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51970668644)
 
 ## Contract assumptions for later phases
 
