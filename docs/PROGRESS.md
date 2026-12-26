@@ -3,8 +3,8 @@
 | Phase | Deliverable | Status |
 | --- | --- | --- |
 | 1 | Scaffold, health endpoint, migrations, CI, free Render deploy | Complete and verified |
-| 2 | Simulator, scorecard, matches and balls API | Verified locally. Render deploy pending. |
-| 3 | WebSocket hub, replay, live UI, load test | Pending |
+| 2 | Simulator, scorecard, matches and balls API | Complete and verified |
+| 3 | WebSocket hub, replay, live UI, load test | Pending approval |
 | 4 | Auth and roles | Pending |
 | 5 | Predictions and leaderboard | Pending |
 | 6 | Chat and moderation | Pending |
@@ -23,7 +23,7 @@
 - [x] Verify GitHub Actions on the Phase 1 deployment commit.
 - [x] Verify the public app and exact health response over HTTPS on Render Free.
 
-Supabase and Render are in Virginia. Render stores the session-pooler URI as `DATABASE_URL`. The phase 2 simulator will be the first deployed process to use that connection.
+Supabase and Render are in Virginia.
 
 [Live app](https://krikbuzz-live-yxpv.onrender.com/) · [Health endpoint](https://krikbuzz-live-yxpv.onrender.com/api/health) · [Deployment CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51932592190)
 
@@ -32,7 +32,9 @@ Supabase and Render are in Virginia. Render stores the session-pooler URI as `DA
 - [x] Build the seeded simulator and store each delivery before returning it.
 - [x] Add match and ball replay endpoints, a shared scorecard, and a score snapshot.
 - [x] Verify cricket scoring, database rollback, concurrent ball writes, restart recovery, and retention.
-- [ ] Verify the deployed simulator against the hosted database.
+- [x] Verify the deployed simulator against the hosted database and check the scorecard in a browser.
+
+The seven tests and production build passed on Node.js 26.15.1. Render connects to the Supabase session pooler using the scoped `krikbuzz_runtime` role and the project's CA certificate. [Phase 2 CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51934703298)
 
 ## Contract assumptions for later phases
 

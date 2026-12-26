@@ -22,7 +22,7 @@ For live editing, run `npm run dev` and `npm run dev:client` in separate termina
 
 ## Database
 
-Create a free Supabase project. In **Connect**, choose **Session pooler** and copy the URI with your database password substituted. URL-encode special characters in the password and append `sslmode=verify-full` as a query parameter. Keep the URI in a local `.env` copied from `.env.example`, or set it in your environment. [Supabase connection modes and SSL](https://supabase.com/docs/guides/database/connecting-to-postgres)
+Create a free Supabase project. In **Connect**, choose **Session pooler** and copy the URI with your database password substituted. URL-encode special characters in the password. Download the CA certificate from **Database Settings → SSL configuration**. For a local connection, append `sslmode=verify-full&sslrootcert=<URL-encoded certificate path>` to the URI and keep it in `.env` or in your environment. [Supabase connection modes and SSL](https://supabase.com/docs/guides/database/connecting-to-postgres)
 
 Run `npm run db:migrate` from your workstation. It applies pending SQL files from `server/migrations` in filename order and records them transactionally. The initial migration creates the six tables and seeds `demo` as `live`. The tables live in the server-only `krikbuzz` schema. Keep that schema out of Supabase's exposed API schemas.
 
@@ -40,7 +40,11 @@ Phase 4 will use `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` for auth and 
 2. In the Render Dashboard, create a Blueprint connected to the `main` branch with `render.yaml` at the repository root. Confirm the web service is on the Free plan.
 3. Open the deployed service URL and check that `GET /api/health` returns `{"status":"ok"}`.
 
-Set `DATABASE_URL` in Render's environment settings and apply migrations separately from a workstation. Render Free idles after 15 minutes without inbound traffic, so simulation pauses while the service sleeps and resumes after startup. [Render Blueprint setup](https://render.com/docs/infrastructure-as-code), [Render Free limits](https://render.com/docs/free)
+Set Render's `DATABASE_URL` to the session pooler URI with `sslmode=verify-full` and a dedicated PostgreSQL login. The deployed `krikbuzz_runtime` role can read and lock match rows and read, insert, and prune balls. Apply migrations separately with the database owner login. [Supabase database roles](https://supabase.com/docs/guides/database/postgres/roles)
+
+Upload the Supabase CA as a Render secret file named `supabase-ca.crt`, and set `NODE_EXTRA_CA_CERTS` to `/etc/secrets/supabase-ca.crt`. [Render secret files](https://render.com/docs/configure-environment-variables), [Node.js CA configuration](https://nodejs.org/api/cli.html#node_extra_ca_certsfile)
+
+Render Free idles after 15 minutes without inbound traffic, so simulation pauses while the service sleeps and resumes after startup. [Render Free limits](https://render.com/docs/free)
 
 ## Demo simulation and replay
 
