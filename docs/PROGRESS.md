@@ -7,7 +7,7 @@
 | 3 | WebSocket hub, replay, live UI, load test | Complete and verified |
 | 4 | Auth and roles | Complete and verified |
 | 5 | Predictions and leaderboard | Complete and verified |
-| 6 | Chat and moderation | In progress |
+| 6 | Chat and moderation | Complete and verified |
 | 7 | Commentary and Ask the match | Pending |
 | 8 | UI polish, accessibility, integration tests, docs, live load test | Pending |
 | 9 | Conditional enhancements | Pending |
@@ -73,12 +73,14 @@ All 18 tests and the production build passed on Node.js 26.15.1. The restricted 
 - [x] Verify validation, moderation, quota fallback, persistence, and live chat delivery locally.
 - [x] Apply and verify the scoped Supabase chat migration.
 - [x] Configure and verify Gemini moderation on Render.
-- [ ] Configure and verify Groq moderation on Render.
+- [x] Configure and verify Groq moderation on Render.
 - [x] Check chat at 360 px and verify production delivery, history, and word-list moderation.
 
 All 22 tests and the production build passed for `15fbbd8`. At 360 px, a fan sent a message by keyboard and a separate signed-out viewer received it live. Reloading confirmed the approved message was saved and the rejected message was absent. [Phase 6 CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51970668644)
 
-Gemini 3.5 Flash-Lite rejected a live test message that passed the word list. The Google AI Studio dashboard recorded the request and showed a free project quota of 15 requests per minute, 250,000 input tokens per minute, and 500 requests per day. All 23 tests and the build passed after adding the Gemini request caps. Groq is pending account sign-in.
+Gemini 3.5 Flash-Lite rejected a live test message that passed the word list. The Google AI Studio dashboard recorded the request and showed a free project quota of 15 requests per minute, 250,000 input tokens per minute, and 500 requests per day.
+
+Groq `openai/gpt-oss-20b` is the primary provider in production, with Gemini configured as backup. Groq's free project recorded the call and Render logged a validated response from `api.groq.com`. The live chat rejected the test phrase and it stayed absent from public history after reload. Render records the provider hostname on a validated result. The active Groq base limits were 10 requests per minute and 100 requests per day. All 23 tests and the build passed. Provider failover was tested with simulated responses. [Phase 6 provider verification CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52056134721)
 
 ## Contract assumptions for later phases
 
