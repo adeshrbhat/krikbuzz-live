@@ -124,6 +124,17 @@ describe.skipIf(!testDatabaseUrl)('match persistence and API on disposable Postg
     expect(unsupported.body.answer).toMatch(/^That question cannot be answered/);
   });
 
+  test('serves three public highlights from committed innings and keeps the last one across rollover', async () => {
+    const path = '/api/matches/demo/innings-summary';
+    await api.get('/api/matches/unknown/innings-summary').expect(404);
+    expect((await api.get(path).expect(200)).body).toEqual({ summary: null });
+    await simulator.advance(234);
+    const { body } = await api.get(path).expect(200);
+    expect(body.summary).toMatchObject({ cycle: 1, innings: 2, team: 'Harbor Eleven' });
+    expect(body.summary.highlights).toHaveLength(3);
+    expect(body.summary.highlights[0]).toMatch(/^Harbor Eleven finished on 135\//);
+  }, 15_000);
+
   test('advances the simulator while a commentary cache write holds a foreign-key lock', async () => {
     const cacheWriter = await pool.connect();
     try {

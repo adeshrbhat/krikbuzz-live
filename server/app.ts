@@ -9,10 +9,12 @@ import type { Ball, BallsResponse } from '../shared/cricket.ts';
 import { maxChatLength } from '../shared/chat.ts';
 import type { ChatMessage } from '../shared/chat.ts';
 import type { HealthResponse } from '../shared/health.ts';
+import type { InningsSummaryResponse } from '../shared/innings-summary.ts';
 import { predictionBuckets } from '../shared/predictions.ts';
 import { createAuth } from './auth.ts';
 import { answerQuestion } from './ask.ts';
 import { listChat, saveChat } from './chat.ts';
+import { createInningsSummary } from './innings-summary.ts';
 import type { Llm } from './llm.ts';
 import { listBalls, listMatches, readMatchSnapshot, submitDemoPrediction } from './matches.ts';
 import { isAbusive } from './moderation.ts';
@@ -47,6 +49,7 @@ export function createApp(pool: Pool, options: AppOptions) {
   if (options.behindRenderProxy) app.set('trust proxy', 1);
   const auth = createAuth(pool, options.jwtSecret);
   const limitChat = createRateLimiter(5, 10_000);
+  const summarize = createInningsSummary(options.llm);
 
   app.get('/api/health', (_request, response) => {
     response.set('X-Server-Time', String(Date.now()));
@@ -55,6 +58,15 @@ export function createApp(pool: Pool, options: AppOptions) {
 
   app.get('/api/matches', async (_request, response) => {
     response.json(await listMatches(pool));
+  });
+
+  app.get('/api/matches/:id/innings-summary', async (request, response) => {
+    const match = request.params.id === 'demo' ? await readMatchSnapshot(pool, request.params.id, 1) : undefined;
+    if (!match) {
+      response.status(404).json({ error: 'Match not found' });
+      return;
+    }
+    response.json({ summary: await summarize(match) } satisfies InningsSummaryResponse);
   });
 
   app.get('/api/matches/:id/balls', async (request, response) => {

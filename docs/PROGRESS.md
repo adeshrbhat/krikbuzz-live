@@ -10,7 +10,7 @@
 | 6 | Chat and moderation | Complete and verified |
 | 7 | Commentary and Ask the match | Complete and verified |
 | 8 | UI polish, accessibility, integration tests, docs, live load test | Complete and verified |
-| 9 | Conditional enhancements | Pending |
+| 9 | Conditional enhancements | Innings highlights in progress |
 
 ## Phase 1 checklist
 
@@ -102,6 +102,15 @@ All 42 tests and the production build passed. At 360 px, a signed-in fan submitt
 - [x] Run the 50-viewer benchmark against the finished app on Render.
 
 All 43 tests and the production build passed. The 360 px review verified keyboard navigation, visible focus, a single chat and Ask section after account changes, and prediction focus across an over change. The deployed `5aad8e8` build delivered all 600 expected frames to 50 viewers over 30 seconds with zero misses, duplicates, out-of-order frames, invalid messages, or disconnects. Estimated p95 was 244 ms, and the slowest delivery was bounded at 374 ms including clock uncertainty. [Phase 8 CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52059427066) · [Verification details](WALKTHROUGH.md#final-verification-on-render)
+
+## Phase 9 · Innings highlights
+
+- [x] Build three verified highlights from the latest completed innings.
+- [x] Show the summary in the score view with a deterministic fallback.
+- [x] Verify grounded phrasing, cycle rollover, caching, and the public endpoint.
+- [ ] Verify the deployed mobile summary against recorded match data.
+
+The offline scorecard, wicket notifications, voice Ask, and Redis-backed live delivery are separate optional features.
 
 ## Contract assumptions for later phases
 

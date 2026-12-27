@@ -17,24 +17,24 @@ const ballColumns = `
 
 type MatchRow = { id: string; homeTeam: string; awayTeam: string; status: string; balls: Ball[] | null };
 
-async function readMatchSnapshots(pool: Pool, matchId: string | null) {
+async function readMatchSnapshots(pool: Pool, matchId: string | null, previousCycles = 0) {
   const { rows } = await pool.query<MatchRow>(`
     SELECT m.id, m.home_team AS "homeTeam", m.away_team AS "awayTeam", m.status,
       (SELECT json_agg(ball ORDER BY seq) FROM (
         SELECT ${ballColumns} FROM krikbuzz.balls
-        WHERE match_id = m.id AND cycle = (
+        WHERE match_id = m.id AND cycle >= (
           SELECT cycle FROM krikbuzz.balls WHERE match_id = m.id ORDER BY seq DESC LIMIT 1
-        )
+        ) - $2::int
       ) AS ball) AS balls
     FROM krikbuzz.matches AS m
     WHERE $1::text IS NULL OR m.id = $1
     ORDER BY m.id
-  `, [matchId]);
+  `, [matchId, previousCycles]);
   return rows;
 }
 
-export async function readMatchSnapshot(pool: Pool, matchId: string) {
-  return (await readMatchSnapshots(pool, matchId))[0];
+export async function readMatchSnapshot(pool: Pool, matchId: string, previousCycles = 0) {
+  return (await readMatchSnapshots(pool, matchId, previousCycles))[0];
 }
 
 export async function listMatches(pool: Pool): Promise<MatchesResponse> {

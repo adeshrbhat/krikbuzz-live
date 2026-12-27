@@ -2,11 +2,13 @@ import { useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { AuthResponse } from '../../shared/auth.ts';
 import { templateCommentary } from '../../shared/commentary.ts';
+import { inningsComplete } from '../../shared/innings-summary.ts';
 import { nextPredictionTarget } from '../../shared/predictions.ts';
 import { computeScorecard } from '../../shared/scorecard.ts';
 import { Account } from './account.tsx';
 import { AskMatch } from './ask.tsx';
 import { Chat } from './chat.tsx';
+import { InningsHighlights } from './innings-summary.tsx';
 import { useLiveMatch } from './live-match.ts';
 import { Leaderboard, PredictionChoices } from './predictions.tsx';
 import './styles.css';
@@ -21,6 +23,10 @@ function App() {
   const accountPanel = useRef<HTMLDetailsElement>(null);
   const { snapshot, connection, leaderboard, chat, receiveChat } = useLiveMatch();
   const scorecard = snapshot && computeScorecard(snapshot.balls);
+  const activeInnings = scorecard?.innings.at(-1);
+  const summaryKey = connection === 'Live' && scorecard
+    ? `${scorecard.cycle}:${activeInnings?.innings ?? 0}:${activeInnings ? inningsComplete(activeInnings, scorecard.target) : false}`
+    : undefined;
   const latest = snapshot?.balls.at(-1);
   const target = scorecard && nextPredictionTarget(latest, scorecard);
   const feed = snapshot?.balls.slice(-10).reverse() ?? [];
@@ -91,6 +97,7 @@ function App() {
       </section>
 
       <Account panelRef={accountPanel} session={session} setSession={setSession} />
+      <InningsHighlights refreshKey={summaryKey} />
 
       <section id="deliveries" tabIndex={-1} aria-labelledby="latest-deliveries" className="match-panel">
         <h2 id="latest-deliveries" className="text-lg font-semibold">Latest deliveries</h2>

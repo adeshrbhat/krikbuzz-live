@@ -96,6 +96,12 @@ Every delivery includes a `commentary` line in HTTP and WebSocket replay and in 
 
 Ask computes facts in code and sends only verified phrasings to the provider. The returned phrasing must exactly match one for the current snapshot, including all names, numbers, and their relationships. A missing or invalid verdict returns the first verified phrasing. Ask shares the same provider quotas as commentary and moderation, with a three-second deadline for its AI request.
 
+## Innings highlights
+
+The score view shows three highlights from the latest completed innings. `GET /api/matches/demo/innings-summary` is public and returns `{summary}`, with the cycle, innings, team, and three highlights, or `summary: null` before the first innings ends. The previous completed innings remains available at the start of a new cycle.
+
+The server computes the highlights from recorded deliveries. The provider selects an exact set of verified phrasings within three seconds. The server shares one request among concurrent viewers and reuses the resulting phrasing in memory when the seeded innings repeats. If the provider is unavailable or changes a fact, the code supplies all three highlights. Ball delivery stays independent of this read.
+
 ## Load test
 
 ```sh
