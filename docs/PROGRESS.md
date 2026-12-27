@@ -8,7 +8,7 @@
 | 4 | Auth and roles | Complete and verified |
 | 5 | Predictions and leaderboard | Complete and verified |
 | 6 | Chat and moderation | Complete and verified |
-| 7 | Commentary and Ask the match | In progress |
+| 7 | Commentary and Ask the match | Complete and verified |
 | 8 | UI polish, accessibility, integration tests, docs, live load test | Pending |
 | 9 | Conditional enhancements | Pending |
 
@@ -88,7 +88,9 @@ Groq `openai/gpt-oss-20b` is the primary provider in production, with Gemini con
 - [x] Add authenticated Ask with current-cycle facts, verified phrasings, and the Ask box.
 - [x] Verify grounding, replay, background isolation, caching, and the API on PostgreSQL.
 - [x] Apply and verify the scoped hosted commentary migration.
-- [ ] Verify commentary and Ask on Render at 360 px.
+- [x] Verify commentary and Ask on Render at 360 px.
+
+All 42 tests and the production build passed. At 360 px, a signed-in fan submitted a score question by keyboard and received a verified phrasing that matched the live scorecard. An unsupported prediction question received an explanation, and signed-out Ask returned `401`. Supabase recorded a 20-position Groq commentary batch. The public replay returned 375 deliveries with valid commentary, including 40 generated phrasings across two cycles. A WebSocket resumed at `3869` and delivered `3869`, `3870`, and `3871` in order with commentary. The cache fills progressively while the service runs. [Phase 7 CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52057814822)
 
 ## Contract assumptions for later phases
 

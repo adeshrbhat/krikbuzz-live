@@ -1,14 +1,14 @@
 # Krikbuzz Live project handoff
 
-This document records the build through production verification of Groq and Gemini moderation on commit `8169a14`. The phase checklist is the source of truth as work continues. [Progress checklist](PROGRESS.md)
+This document records the build through production verification of commentary and Ask the Match on commit `fbeaae4`. The phase checklist is the source of truth as work continues. [Progress checklist](PROGRESS.md)
 
 ## Where the project stands
 
-Krikbuzz Live is a real-time cricket match centre. It runs a seeded T20 match with fictional players and shows live scores, deliveries, next-over predictions, a leaderboard, and match chat. One Express service runs the simulator and serves the React app, HTTP API, and WebSocket from the same URL. [Open the live app](https://krikbuzz-live-yxpv.onrender.com/)
+Krikbuzz Live is a real-time cricket match centre. It runs a seeded T20 match with fictional players and shows live scores, deliveries, commentary, next-over predictions, a leaderboard, match chat, and Ask the Match. One Express service runs the simulator and serves the React app, HTTP API, and WebSocket from the same URL. [Open the live app](https://krikbuzz-live-yxpv.onrender.com/)
 
-**Phases 1–6 are complete. Chat is live with Groq as primary and Gemini as backup.** Phase 7, AI commentary and Ask the Match, is next and awaits approval. Phase 8 is required and Phase 9 is conditional.
+**Phases 1–7 are complete.** Commentary and Ask the Match are live. Phase 8, polish and final verification, is next and awaits approval. Phase 9 is conditional.
 
-All 23 tests and the production build passed. Groq recorded a live moderation call, Render logged the validated Groq response, and the rejected message stayed out of public chat history. Gemini previously rejected a separate live message that passed the word list. Provider failover is covered by tests with simulated responses. [Latest verified code commit](https://github.com/adeshrbhat/krikbuzz-live/commit/8169a149e933fcb4ba078877a4f193bd27aa9c0c) · [CI run](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52056134721)
+All 42 tests and the production build passed. At 360 px, Ask matched the live scorecard and declined an unsupported prediction question. A 20-position Groq commentary batch was verified in Supabase, and HTTP and WebSocket replay returned valid commentary. [Latest verified code commit](https://github.com/adeshrbhat/krikbuzz-live/commit/fbeaae46d8f5475c4142050c4f2b2e54844371e7) · [CI run](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52057814822)
 
 ## What happened by phase
 
@@ -20,6 +20,7 @@ All 23 tests and the production build passed. Groq recorded a live moderation ca
 | 4 · Authentication | Added bcrypt signup and login, verified bearer tokens, login throttling, fan and admin roles, and an admin control to advance the simulator. Applied the scoped user grants in Supabase after authorization. | At 360 px the admin signed in, advanced a live delivery, and logged out. The live simulator endpoint returned `401` when signed out. Local tests checked fan `403` and login `429`. Fourteen tests and the build passed. [CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51966858807) |
 | 5 · Predictions | Added next-over picks, first-attempt locking, transactional scoring, and a public live leaderboard. Applied the scoped prediction grants in Supabase after authorization. | Local checks covered illegal first deliveries, extras, partial overs, voids, retries, rollback, and tie order. At 360 px, a test fan submitted a pick by keyboard and earned 10 points without a reload. Eighteen tests and the build passed. [CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51968890651) |
 | 6 · Chat and moderation | Added public chat history, signed-in posting, a sliding-window throttle, word-list moderation, Groq and Gemini adapters, a two-second moderation deadline, and live chat. Applied the scoped chat grants in Supabase after authorization. Configured dedicated free-tier keys and request caps for Groq and Gemini. | At 360 px, a signed-out viewer received a fan’s message without reloading. A word-list rejection stayed out of history and the feed. Both providers rejected separate live messages that passed the word list. Twenty-three tests and the latest build passed. [Latest CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52056134721) |
+| 7 · Commentary and Ask the Match | Added immediate ball commentary, a persisted cache filled in background batches, and an Ask box backed by current-cycle facts. Applied the scoped commentary cache grant in Supabase. | At 360 px, a keyboard-submitted answer matched the scorecard and a prediction question was declined. Verified a 20-position cache batch, 375 deliveries with valid replay commentary across two cycles, and three sequenced WebSocket deliveries with commentary. Forty-two tests and the build passed. [CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52057814822) |
 
 The public leaderboard contains the **Krikbuzz Demo Fan** test entry with 10 points. The public chat contains a benign smoke-test message from **Krikbuzz Chat Test**.
 
@@ -32,6 +33,11 @@ The public leaderboard contains the **Krikbuzz Demo Fan** test entry with 10 poi
 - The server and browser use the same scorecard function. Wides and no-balls count toward runs while leaving the legal ball count unchanged. Overs and attempted deliveries are one-based.
 - On a WebSocket reconnect, the client sends its last ball `seq`. The server buffers new deliveries during replay, sends committed balls after that sequence, and flushes the buffer in order. A connection without `since` receives new balls only. The browser refreshes the score snapshot when retained history can no longer fill a gap.
 - Ball frames have `type: "ball"`, a sequence, and `sentAt` in Unix milliseconds. Leaderboard and chat frames have their own types. The client refreshes recent chat and standings after reconnecting.
+
+### Commentary and grounded answers
+
+- Every ball has a commentary template computed from its committed data. A background job adds verified phrasings for up to 20 fixed match positions at a time. It stores accepted lines by match, innings, over, and delivery and reuses them between cycles. HTTP and WebSocket replay include the line. Later `commentary` events update the displayed line without advancing the ball cursor.
+- Ask maps supported questions to an intent and computes the answer from the latest committed cycle. The provider can choose among equivalent, code-verified phrasings. An exact validation check covers each name, number, and relationship between them. A deterministic phrasing is returned on a timeout or invalid response.
 
 ### Accounts, picks, and chat
 
@@ -55,8 +61,8 @@ The public leaderboard contains the **Krikbuzz Demo Fan** test entry with 10 poi
 | `GET /api/matches/:id/leaderboard` | Public | `{leaderboard}` with `userId`, `name`, and `points` |
 | `POST /api/matches/:id/chat` | Bearer token | `{text}` → `201` and `{message}`. Invalid text returns `400`, abuse returns `422`, and throttled requests return `429` with `Retry-After`. |
 | `GET /api/matches/:id/chat` | Public | `{messages}` with `id`, `name`, `text`, and `createdAt` |
-| `/ws?matchId=<id>&since=<seq>` | Public WebSocket | `ball`, `leaderboard`, and `chat` event types |
-| `POST /api/matches/:id/ask` | Planned bearer token | Phase 7 reserves `{question}` → `200` and `{answer}`. |
+| `/ws?matchId=<id>&since=<seq>` | Public WebSocket | `ball`, `leaderboard`, `chat`, and `commentary` event types |
+| `POST /api/matches/:id/ask` | Bearer token | `{question}` → `200` and `{answer}` grounded in the current cycle |
 
 Protected endpoints return `401` without valid auth. An authenticated fan receives `403` on the admin route. Unknown matches return `404`. Preserve these routes, field names, and status values for the external tests.
 
@@ -67,7 +73,7 @@ Protected endpoints return `401` without valid auth. An authenticated fan receiv
 | Repository and CI | `main`, with the verified Node version pinned to 26.15.1. CI uses Vitest, Supertest, and disposable PostgreSQL 17. [GitHub repository](https://github.com/adeshrbhat/krikbuzz-live) |
 | Production | Render Free in Virginia, connected to `main`. The Blueprint runs the production build and checks `/api/health`. Free-tier idle sleep pauses the simulator, which resumes from the last committed delivery. [Render dashboard](https://dashboard.render.com/web/srv-dcnp53cipgvc73d988a0/deploys) · [Public health endpoint](https://krikbuzz-live-yxpv.onrender.com/api/health) |
 | Database | Supabase in Virginia. Render connects through the session pooler as `krikbuzz_runtime`, using TLS with `sslmode=verify-full` and the project CA. App tables are in the private `krikbuzz` schema. [Supabase project](https://supabase.com/dashboard/project/gedbmdczyffjndowqspn) |
-| Schema and grants | `001_initial.sql` creates `users`, `matches`, `balls`, `predictions`, `chat_messages`, and `commentary_cache`. `002_auth_grants.sql`, `003_prediction_grants.sql`, and `004_chat_grants.sql` grant the runtime login only the operations needed for auth, picks, and chat. A migration ledger records applied files. [Migration directory](../server/migrations/) |
+| Schema and grants | `001_initial.sql` creates `users`, `matches`, `balls`, `predictions`, `chat_messages`, and `commentary_cache`. Migrations `002`–`005` grant the runtime login only the operations needed for auth, picks, chat, and commentary. A migration ledger records applied files. [Migration directory](../server/migrations/) |
 | Server and client | HTTP routes live in `server/app.ts`, simulation in `server/demo-match.ts` and `server/simulator.ts`, real-time delivery in `server/websocket.ts`, and provider calls in `server/llm.ts`. React screens and the reconnecting client live in `client/src`. Shared types and scorecard logic live in `shared`. |
 | Gemini | `gemini-3.5-flash-lite` is configured on Render using a dedicated key on a free project. The verified quota is 15 requests/minute, 250,000 input tokens/minute, and 500 requests/day. The app caps requests at 15/minute and 500/day for this model. [Google AI Studio limits](https://aistudio.google.com/rate-limit) |
 | Groq | `openai/gpt-oss-20b` is the verified primary model on Render. The free organization showed 10 requests/minute, 100 requests/day, 8,000 tokens/minute, and 200,000 tokens/day. The app caps requests at 10/minute and 100/day for this model. [Groq limits](https://console.groq.com/docs/rate-limits) |
@@ -107,14 +113,7 @@ The published load result is from Phase 3. The end-to-end load test on the finis
 
 ## What to do next
 
-Phase 6 is closed. Approve Phase 7 to begin the next implementation phase. The existing Render provider settings are ready for reuse. [Render environment](https://dashboard.render.com/web/srv-dcnp53cipgvc73d988a0/env)
-
-### Phase 7 · AI commentary and Ask the Match
-
-- Produce a line of commentary from each committed ball’s data. Serve a deterministic template immediately while background jobs generate lines in batches of 20 for the fixed demo. Cache generated lines by innings, over, and delivery and reuse them between cycles. Validate names, numbers, and outcomes. Keep generation away from the delivery path, including when a provider is slow or unavailable.
-- Include commentary in ball replay and use a separate `commentary` event type for live commentary updates. Preserve the existing ball payload fields and ball sequencing.
-- Implement the signed-in `POST /api/matches/:id/ask` route and an Ask box. Support score, top scorer, top wicket-taker, run rate, batter or bowler figures, last over, extras, and target. Derive the facts in code from the current cycle’s stored balls, give the model those facts to phrase, and validate every number and name in its answer. Use a template if the answer fails validation, the provider errors, or the request times out. Explain when predictions, opinions, or other matches cannot be answered from the match data.
-- Treat questions and chat as untrusted input. Reuse the provider interface and quota handling. Add tests for invented names and numbers, unsupported questions, timeout and quota fallback, and the Ask contract. Verify the feature on Render before closing the phase.
+Approve Phase 8 to begin the next implementation phase.
 
 ### Phase 8 · Polish, integration tests, and documentation
 
