@@ -1,1 +1,28 @@
 @import "tailwindcss";
+
+@layer components {
+  .match-panel {
+    @apply min-w-0 rounded-xl border border-emerald-800 bg-emerald-950/60 p-4;
+  }
+
+  .action {
+    @apply inline-flex min-h-11 items-center justify-center rounded-lg border border-emerald-600 px-3 py-2 text-sm font-semibold disabled:opacity-60 aria-disabled:opacity-60;
+  }
+
+  .match-input {
+    @apply min-h-11 min-w-0 rounded-lg border border-emerald-600 bg-black/20 px-3 py-2 text-base text-white placeholder:text-emerald-200/75;
+  }
+
+  .sign-in-link {
+    @apply mt-2 min-h-11 rounded-lg text-left text-sm font-medium text-lime-300 underline underline-offset-4;
+  }
+}
+
+:where(a, button, input, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-lime-300);
+  outline-offset: 3px;
+}
+
+html {
+  scroll-padding-top: 1rem;
+}

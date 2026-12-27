@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time cricket match centre in development. One Express service runs the demo simulator and serves the live scorecard, WebSocket stream, and match APIs.
+Krikbuzz Live is a real-time cricket match centre. One Express service runs the demo simulator and serves the live scores, commentary, predictions, leaderboard, chat, Ask the Match, and their APIs. [Live app](https://krikbuzz-live-yxpv.onrender.com/) · [Live health endpoint](https://krikbuzz-live-yxpv.onrender.com/api/health)
 
 ## Run locally
 
@@ -52,6 +52,8 @@ Render Free idles after 15 minutes without inbound traffic, so simulation pauses
 
 Any visitor can watch the match. Signup always creates a fan account. The auth API returns a bearer token valid for 12 hours. The browser keeps the token in memory, so reloading or logging out ends the browser session. Login allows five attempts per IP per minute and then returns `429` with `Retry-After`.
 
+Use `POST /api/auth/signup` with `{email,password,name}` or `POST /api/auth/login` with `{email,password}`. Both return `{token,user}`. Send the token as `Authorization: Bearer <token>` for protected actions. Missing or invalid authentication returns `401`. An authenticated fan receives `403` when calling the admin simulation route.
+
 Set `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in Render's environment settings before deploying authentication. Generate the signing secret with `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`. Use a strong admin password within bcrypt's 72-byte limit. Choose an email that has not been registered as a fan. [bcrypt limits](https://github.com/kelektiv/node.bcrypt.js#security-issues-and-concerns)
 
 Log in as the admin and select **Advance one ball**. API clients can send `POST /api/matches/demo/simulate` with an `Authorization: Bearer <token>` header and an optional JSON body such as `{"count":3}`. The count defaults to one and must be an integer from 1 to 30. The response contains the saved balls.
@@ -102,4 +104,4 @@ npm run load:test -- https://krikbuzz-live-yxpv.onrender.com 30
 
 The script opens 50 viewers and compares each viewer's receipts with the persisted sequence range. It estimates delivery latency using the health endpoint's `X-Server-Time` header and reports a worst-case bound that includes clock uncertainty. It exits nonzero if any viewer disconnects, misses a ball, sees a duplicate or out-of-order delivery, or exceeds the one-second delivery bound.
 
-See the [phase checklist and contract assumptions](docs/PROGRESS.md).
+See the [architecture](docs/ARCHITECTURE.md), [walkthrough](docs/WALKTHROUGH.md), [project handoff](docs/HANDOFF.md), and [phase checklist](docs/PROGRESS.md).

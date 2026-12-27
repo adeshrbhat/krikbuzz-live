@@ -1,14 +1,21 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { WebSocket } from 'ws';
 import { templateCommentary } from '../shared/commentary.ts';
-import type { Ball } from '../shared/cricket.ts';
-import type { PredictionBucket } from '../shared/predictions.ts';
+import type { Ball, BallMessage } from '../shared/cricket.ts';
+import type { LeaderboardMessage, PredictionBucket } from '../shared/predictions.ts';
 import { computeScorecard } from '../shared/scorecard.ts';
 import { createApp } from './app.ts';
+import { seedAdmin } from './auth.ts';
 import { nextDemoBall } from './demo-match.ts';
+import { listBalls } from './matches.ts';
 import { settleOver } from './predictions.ts';
 import { createSimulator } from './simulator.ts';
+import { attachBallHub } from './websocket.ts';
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
 
@@ -219,5 +226,71 @@ describe.skipIf(!testDatabaseUrl)('match persistence and API on disposable Postg
     expect((await api.get(leaders).expect(200)).body.leaderboard[0]).toEqual({
       userId: fans[0].user.id, name: 'Mira', points: 30,
     });
+  }, 15_000);
+
+  test('carries a signed-in prediction through live deliveries, reconnect, settlement, and Ask', async () => {
+    const server = createServer();
+    const hub = attachBallHub(server, (matchId, since) => listBalls(pool, matchId, since));
+    const live = createSimulator(pool, (ball, leaderboard) => {
+      hub.publish('demo', withCommentary(ball));
+      if (leaderboard) hub.publishLeaderboard('demo', leaderboard);
+    });
+    server.on('request', createApp(pool, {
+      jwtSecret: 'integrated-match-test', advance: live.advance, enqueue: live.enqueue, publishChat: hub.publishChat,
+    }));
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const root = '/api/matches/demo';
+    const browser = request(server);
+
+    async function open(since: number) {
+      const socket = new WebSocket(`ws://127.0.0.1:${(server.address() as AddressInfo).port}/ws?matchId=demo&since=${since}`);
+      const events: (BallMessage | LeaderboardMessage)[] = [];
+      socket.on('message', (data) => events.push(JSON.parse(data.toString())));
+      await once(socket, 'open');
+      return { socket, events };
+    }
+
+    try {
+      const password = 'test-password-only';
+      const { body: created } = await browser.post('/api/auth/signup').send({
+        name: 'Integration Fan', email: 'integrated-match-fan@example.com', password,
+      }).expect(201);
+      const { body: fan } = await browser.post('/api/auth/login').send({ email: created.user.email, password }).expect(200);
+      const fanAuth = `Bearer ${fan.token}`;
+      await seedAdmin(pool, 'integrated-match-admin@example.com', password);
+      const { body: admin } = await browser.post('/api/auth/login').send({ email: 'integrated-match-admin@example.com', password }).expect(200);
+      const adminAuth = `Bearer ${admin.token}`;
+      await browser.post(`${root}/simulate`).set('Authorization', fanAuth).expect(403);
+      await browser.post(`${root}/predictions`).set('Authorization', fanAuth)
+        .send({ innings: 1, over: 1, bucket: '0-5' }).expect(201);
+
+      const connected = await open(0);
+      await browser.post(`${root}/simulate`).set('Authorization', adminAuth).expect(200);
+      await vi.waitFor(() => expect(connected.events).toEqual([
+        expect.objectContaining({ type: 'ball', seq: 1, commentary: expect.any(String) }),
+      ]));
+      const disconnected = once(connected.socket, 'close');
+      connected.socket.close();
+      await disconnected;
+
+      await browser.post(`${root}/simulate`).set('Authorization', adminAuth).send({ count: 2 }).expect(200);
+      const resumed = await open(1);
+      await browser.post(`${root}/simulate`).set('Authorization', adminAuth).send({ count: 3 }).expect(200);
+      await browser.post(`${root}/chat`).set('Authorization', fanAuth).send({ text: 'Go die' }).expect(422);
+      const expected = { leaderboard: [{ userId: fan.user.id, name: fan.user.name, points: 10 }] };
+      await vi.waitFor(() => {
+        const balls = resumed.events.filter((event): event is BallMessage => event.type === 'ball');
+        expect(balls.map(({ seq }) => seq)).toEqual([2, 3, 4, 5, 6]);
+        expect(balls.every((ball) => ball.commentary === templateCommentary(ball))).toBe(true);
+        expect(resumed.events.filter(({ type }) => type !== 'ball')).toEqual([{ type: 'leaderboard', matchId: 'demo', ...expected }]);
+      });
+      expect((await browser.get(`${root}/leaderboard`).expect(200)).body).toEqual(expected);
+      expect((await browser.post(`${root}/ask`).set('Authorization', fanAuth).send({ question: 'What is the score?' }).expect(200)).body)
+        .toEqual({ answer: 'Cedar City are 5/2 after 1.0 overs.' });
+    } finally {
+      hub.close();
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
+    }
   }, 15_000);
 });

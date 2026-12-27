@@ -2,7 +2,9 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { maxQuestionLength } from '../../shared/ask.ts';
 
-export function AskMatch({ token, sessionExpired }: { token?: string; sessionExpired: (token: string) => void }) {
+export function AskMatch({ token, openAccount, sessionExpired }: {
+  token?: string; openAccount: () => void; sessionExpired: (token: string) => void;
+}) {
   const [answer, setAnswer] = useState('');
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
@@ -34,22 +36,22 @@ export function AskMatch({ token, sessionExpired }: { token?: string; sessionExp
   }
 
   return (
-    <section aria-labelledby="ask-match" className="min-w-0 rounded-xl border border-emerald-800 bg-emerald-950/60 p-4">
+    <section id="ask-panel" tabIndex={-1} aria-labelledby="ask-match" className="match-panel">
       <h2 id="ask-match" className="text-lg font-semibold">Ask the Match</h2>
       {token ? (
         <form onSubmit={ask} className="mt-3 grid gap-2">
           <label htmlFor="match-question" className="text-sm font-medium">Question</label>
           <div className="flex gap-2">
             <input id="match-question" name="question" required maxLength={maxQuestionLength} readOnly={pending}
-              placeholder="Who is the top scorer?" className="min-w-0 flex-1 rounded-lg border border-emerald-700 bg-black/20 px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-300" />
-            <button type="submit" disabled={pending} className="rounded-lg border border-emerald-700 px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-300 disabled:opacity-60">
+              placeholder="Who is the top scorer?" className="match-input flex-1" />
+            <button type="submit" aria-disabled={pending} className="action">
               Ask
             </button>
           </div>
           <p role="status" className="wrap-anywhere text-sm text-emerald-50">{pending ? 'Reading the match…' : answer}</p>
           {error && <p role="alert" className="text-sm text-amber-200">{error}</p>}
         </form>
-      ) : <p className="mt-2 text-sm font-medium text-lime-300">Log in or sign up to ask a question.</p>}
+      ) : <button type="button" onClick={openAccount} className="sign-in-link">Log in or sign up to ask a question</button>}
     </section>
   );
 }

@@ -1,11 +1,9 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent, RefObject } from 'react';
 import type { AuthResponse } from '../../shared/auth.ts';
 
-const inputStyle = 'w-full rounded-lg border border-emerald-700 bg-black/20 px-3 py-2 text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-300';
-const buttonStyle = 'rounded-lg border border-emerald-700 px-3 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lime-300 disabled:opacity-60';
-
-export function Account({ session, setSession }: {
+export function Account({ panelRef, session, setSession }: {
+  panelRef: RefObject<HTMLDetailsElement | null>;
   session: AuthResponse | undefined;
   setSession: (session: AuthResponse | undefined) => void;
 }) {
@@ -13,9 +11,23 @@ export function Account({ session, setSession }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const summary = useRef<HTMLElement>(null);
+  const priorSession = useRef(session);
+
+  useEffect(() => {
+    if (priorSession.current !== session) summary.current?.focus();
+    priorSession.current = session;
+  }, [session]);
+
+  function selectMode(next: 'login' | 'signup') {
+    if (pending) return;
+    setMode(next);
+    setError('');
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
     const fields = new FormData(event.currentTarget);
     setPending(true);
     setError('');
@@ -25,6 +37,7 @@ export function Account({ session, setSession }: {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(Object.fromEntries(fields)),
+        signal: AbortSignal.timeout(15_000),
       });
       const data = await response.json();
       if (!response.ok) {
@@ -40,7 +53,7 @@ export function Account({ session, setSession }: {
   }
 
   async function advanceBall() {
-    if (!session) return;
+    if (!session || pending) return;
     setPending(true);
     setError('');
     setNotice('');
@@ -49,6 +62,7 @@ export function Account({ session, setSession }: {
       const response = await fetch('/api/matches/demo/simulate', {
         method: 'POST',
         headers: { Authorization: `Bearer ${session.token}` },
+        signal: AbortSignal.timeout(15_000),
       });
       const data = await response.json();
       if (!response.ok) {
@@ -65,19 +79,20 @@ export function Account({ session, setSession }: {
   }
 
   return (
-    <details className="rounded-xl border border-emerald-800 bg-emerald-950/60">
-      <summary className="cursor-pointer rounded-xl px-4 py-3 font-semibold focus-visible:outline-2 focus-visible:outline-lime-300">
+    <details ref={panelRef} className="match-panel p-0">
+      <summary ref={summary} className="wrap-anywhere cursor-pointer rounded-xl px-4 py-3 font-semibold">
         {session ? `Signed in as ${session.user.name}` : 'Log in or sign up'}
       </summary>
       <div className="grid gap-3 px-4 pb-4">
         {session ? (
           <div className="flex flex-wrap gap-3">
             {session.user.role === 'admin' && (
-              <button type="button" className={buttonStyle} disabled={pending} onClick={advanceBall}>
+              <button type="button" className="action" aria-disabled={pending} onClick={advanceBall}>
                 {pending ? 'Advancing…' : 'Advance one ball'}
               </button>
             )}
-            <button type="button" className={buttonStyle} disabled={pending} onClick={() => {
+            <button type="button" className="action" aria-disabled={pending} onClick={() => {
+              if (pending) return;
               setSession(undefined);
               setMode('login');
               setError('');
@@ -88,39 +103,35 @@ export function Account({ session, setSession }: {
           </div>
         ) : (
           <form onSubmit={submit}>
-            <fieldset disabled={pending} className="grid gap-3">
+            <fieldset className="grid gap-3">
               <div className="flex flex-wrap gap-2">
-                <button type="button" aria-pressed={mode === 'login'} className={`${buttonStyle} aria-pressed:bg-emerald-800`} onClick={() => {
-                  setMode('login');
-                  setError('');
-                }}>
+                <button type="button" aria-pressed={mode === 'login'} aria-disabled={pending}
+                  className="action aria-pressed:bg-emerald-800" onClick={() => selectMode('login')}>
                   Log in
                 </button>
-                <button type="button" aria-pressed={mode === 'signup'} className={`${buttonStyle} aria-pressed:bg-emerald-800`} onClick={() => {
-                  setMode('signup');
-                  setError('');
-                }}>
+                <button type="button" aria-pressed={mode === 'signup'} aria-disabled={pending}
+                  className="action aria-pressed:bg-emerald-800" onClick={() => selectMode('signup')}>
                   Sign up
                 </button>
               </div>
               {mode === 'signup' && (
                 <label className="grid gap-1 text-sm text-emerald-100">
                   Name
-                  <input name="name" autoComplete="name" required maxLength={80} className={inputStyle} />
+                  <input name="name" autoComplete="name" required readOnly={pending} maxLength={80} className="match-input w-full" />
                 </label>
               )}
               <label className="grid gap-1 text-sm text-emerald-100">
                 Email
-                <input name="email" type="email" autoComplete="username" required maxLength={254} className={inputStyle} />
+                <input name="email" type="email" autoComplete="username" required readOnly={pending} maxLength={254} className="match-input w-full" />
               </label>
               <label className="grid gap-1 text-sm text-emerald-100">
                 Password
                 <input
                   name="password" type="password" autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                  required minLength={8} className={inputStyle}
+                  required readOnly={pending} minLength={8} className="match-input w-full"
                 />
               </label>
-              <button type="submit" className={`${buttonStyle} w-fit bg-lime-300 text-emerald-950`}>
+              <button type="submit" aria-disabled={pending} className="action w-fit border-lime-300 bg-lime-300 text-emerald-950">
                 {pending ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Log in'}
               </button>
             </fieldset>
