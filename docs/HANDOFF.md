@@ -114,9 +114,13 @@ The finished app’s benchmark results and the design estimates for larger audie
 
 ## What to do next
 
+The core app is ready to use or share. The walkthrough includes the fan and admin flows, mobile checks, and measured load-test results. [Live app](https://krikbuzz-live-yxpv.onrender.com/) · [Walkthrough](WALKTHROUGH.md)
+
 ### Phase 9 · Optional enhancements
 
-Consider this phase only after the core phases pass and the user approves. The original options are an AI innings summary with three highlights, Redis pub/sub gated by `REDIS_URL` with a single simulator, an offline scorecard PWA, wicket push notifications, and voice Ask.
+Reply **Start Phase 9** to approve the optional work. Begin with an **AI innings summary with three highlights**. The proposed scope is to derive the highlights from the recorded deliveries of a completed innings and reuse the existing fact-validation and template fallback approach.
+
+The other optional features are an offline scorecard PWA, wicket push notifications, voice Ask, and Redis-backed live delivery gated by `REDIS_URL` with a single active simulator.
 
 ## Working agreement
 
