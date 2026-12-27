@@ -9,7 +9,7 @@
 | 5 | Predictions and leaderboard | Complete and verified |
 | 6 | Chat and moderation | Complete and verified |
 | 7 | Commentary and Ask the match | Complete and verified |
-| 8 | UI polish, accessibility, integration tests, docs, live load test | In progress |
+| 8 | UI polish, accessibility, integration tests, docs, live load test | Complete and verified |
 | 9 | Conditional enhancements | Pending |
 
 ## Phase 1 checklist
@@ -98,8 +98,10 @@ All 42 tests and the production build passed. At 360 px, a signed-in fan submitt
 - [x] Add an integration check for signed-in picks, socket reconnect, settlement, and Ask.
 - [x] Finalize the README and add the architecture and walkthrough.
 - [x] Verify the full suite and mobile loading, empty, error, and reconnect states with the built UI at 360 px.
-- [ ] Verify the live keyboard and account flows at 360 px.
-- [ ] Run the 50-viewer benchmark against the finished app on Render.
+- [x] Verify the live keyboard and account flows at 360 px.
+- [x] Run the 50-viewer benchmark against the finished app on Render.
+
+All 43 tests and the production build passed. The 360 px review verified keyboard navigation, visible focus, a single chat and Ask section after account changes, and prediction focus across an over change. The deployed `5aad8e8` build delivered all 600 expected frames to 50 viewers over 30 seconds with zero misses, duplicates, out-of-order frames, invalid messages, or disconnects. Estimated p95 was 244 ms, and the slowest delivery was bounded at 374 ms including clock uncertainty. [Phase 8 CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52059427066) · [Verification details](WALKTHROUGH.md#final-verification-on-render)
 
 ## Contract assumptions for later phases
 

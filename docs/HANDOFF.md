@@ -1,14 +1,14 @@
 # Krikbuzz Live project handoff
 
-This document records the build through production verification of commentary and Ask the Match on commit `fbeaae4`. The phase checklist is the source of truth as work continues. [Progress checklist](PROGRESS.md)
+This document records the core build through production verification of the mobile and load-test release on commit `5aad8e8`. The phase checklist is the source of truth as work continues. [Progress checklist](PROGRESS.md)
 
 ## Where the project stands
 
 Krikbuzz Live is a real-time cricket match centre. It runs a seeded T20 match with fictional players and shows live scores, deliveries, commentary, next-over predictions, a leaderboard, match chat, and Ask the Match. One Express service runs the simulator and serves the React app, HTTP API, and WebSocket from the same URL. [Open the live app](https://krikbuzz-live-yxpv.onrender.com/)
 
-**Phases 1–7 are complete.** Commentary and Ask the Match are live. Phase 8, polish and final verification, is next and awaits approval. Phase 9 is conditional.
+**All eight core phases are complete.** The final 360 px checks and 50-viewer benchmark passed. Phase 9 is optional and awaits approval.
 
-All 42 tests and the production build passed. At 360 px, Ask matched the live scorecard and declined an unsupported prediction question. A 20-position Groq commentary batch was verified in Supabase, and HTTP and WebSocket replay returned valid commentary. [Latest verified code commit](https://github.com/adeshrbhat/krikbuzz-live/commit/fbeaae46d8f5475c4142050c4f2b2e54844371e7) · [CI run](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52057814822)
+All 43 tests and the production build passed. Fifty viewers received all 600 expected deliveries, with estimated p95 latency of 244 ms and a 374 ms maximum including clock uncertainty. [Latest verified code commit](https://github.com/adeshrbhat/krikbuzz-live/commit/5aad8e82ac8546d7439268552326e731a7e1ad86) · [CI run](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52059427066)
 
 ## What happened by phase
 
@@ -21,6 +21,7 @@ All 42 tests and the production build passed. At 360 px, Ask matched the live sc
 | 5 · Predictions | Added next-over picks, first-attempt locking, transactional scoring, and a public live leaderboard. Applied the scoped prediction grants in Supabase after authorization. | Local checks covered illegal first deliveries, extras, partial overs, voids, retries, rollback, and tie order. At 360 px, a test fan submitted a pick by keyboard and earned 10 points without a reload. Eighteen tests and the build passed. [CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/51968890651) |
 | 6 · Chat and moderation | Added public chat history, signed-in posting, a sliding-window throttle, word-list moderation, Groq and Gemini adapters, a two-second moderation deadline, and live chat. Applied the scoped chat grants in Supabase after authorization. Configured dedicated free-tier keys and request caps for Groq and Gemini. | At 360 px, a signed-out viewer received a fan’s message without reloading. A word-list rejection stayed out of history and the feed. Both providers rejected separate live messages that passed the word list. Twenty-three tests and the latest build passed. [Latest CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52056134721) |
 | 7 · Commentary and Ask the Match | Added immediate ball commentary, a persisted cache filled in background batches, and an Ask box backed by current-cycle facts. Applied the scoped commentary cache grant in Supabase. | At 360 px, a keyboard-submitted answer matched the scorecard and a prediction question was declined. Verified a 20-position cache batch, 375 deliveries with valid replay commentary across two cycles, and three sequenced WebSocket deliveries with commentary. Forty-two tests and the build passed. [CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52057814822) |
+| 8 · Polish and final checks | Added keyboard section links, targeted score announcements, focus retention, stable account transitions, and an integration check spanning auth, socket replay, prediction settlement, and Ask. Completed the setup, architecture, and walkthrough docs. | Verified the full 360 px review and the 50-viewer benchmark with all 600 expected frames and zero misses, duplicates, or disconnects. Forty-three tests and the build passed. [Verification details](WALKTHROUGH.md#final-verification-on-render) |
 
 The public leaderboard contains the **Krikbuzz Demo Fan** test entry with 10 points. The public chat contains a benign smoke-test message from **Krikbuzz Chat Test**.
 
@@ -109,17 +110,9 @@ npm start
 npm run load:test -- https://krikbuzz-live-yxpv.onrender.com 30
 ```
 
-The published load result is from Phase 3. The end-to-end load test on the finished app remains part of Phase 8.
+The finished app’s benchmark results and the design estimates for larger audiences are in the walkthrough. [Benchmark results](WALKTHROUGH.md#final-verification-on-render) · [Architecture](ARCHITECTURE.md)
 
 ## What to do next
-
-Approve Phase 8 to begin the next implementation phase.
-
-### Phase 8 · Polish, integration tests, and documentation
-
-- Review the full UI at 360 px, including loading, empty and error states, reconnect status, keyboard and focus behavior, labels, contrast, and live announcements. Cover scorecard, delivery feed, auth, prediction lock state, leaderboard, chat, and Ask.
-- Complete API, auth, and WebSocket contract tests. Rerun the 50-viewer load test on the full deployed app and report actual misses, duplicates, and latency against the one-second target.
-- Finalize `README.md` and create `docs/ARCHITECTURE.md` and `docs/WALKTHROUGH.md`. Explain how clients recover missed balls, how answer validation prevents invented statistics, and where the architecture would bottleneck at 100,000 fans. Distinguish the measured 50-viewer result from the 100,000-fan design discussion.
 
 ### Phase 9 · Optional enhancements
 

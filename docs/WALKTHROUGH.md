@@ -28,7 +28,7 @@ The service validates the entire returned sentence against the allowed phrasings
 
 The first steady-state pressure would likely be thousands of socket writes per ball, per-connection memory, and bandwidth on one Node process. At 100,000 viewers, the 2.5-second cadence implies about 40,000 frames per second. A burst of reconnects would stress the PostgreSQL pool through handshake validation, score snapshots, and replay. Slow viewers can fill their send buffers and force disconnects and further replay.
 
-The free deployment has been tested with 50 simultaneous viewers. A 100,000-viewer rollout would need measured capacity across multiple fan-out workers, shared snapshot and replay caches, and a single authority advancing the simulator. [Capacity estimates and system boundaries](ARCHITECTURE.md#capacity-and-operational-limits)
+The free deployment passed the 50-viewer benchmark below. A 100,000-viewer rollout would need measured capacity across multiple fan-out workers, shared snapshot and replay caches, and a single authority advancing the simulator. [Capacity estimates and system boundaries](ARCHITECTURE.md#capacity-and-operational-limits)
 
 ## Reproduce the checks
 
@@ -40,4 +40,21 @@ npm run build
 npm run load:test -- https://krikbuzz-live-yxpv.onrender.com 30
 ```
 
-For mobile review, load the app at 360 CSS pixels and verify keyboard navigation, visible focus, score announcements, signed-out prompts, loading and empty states, request errors, and reconnect behavior. The benchmark and the mobile review cover different parts of the user experience. [WCAG 2.2 text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) · [Status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
+## Final verification on Render
+
+The 30-second run used Node.js 26.15.1, 50 simultaneous viewers, and the live `5aad8e8` deployment. All 12 deliveries per viewer arrived in sequence.
+
+| Measure | Result |
+| --- | ---: |
+| Received of expected | 600 of 600 |
+| Missed, duplicate, or out-of-order frames | 0 each |
+| Disconnects and invalid messages | 0 each |
+| Estimated p50 delivery latency | 137 ms |
+| Estimated p95 delivery latency | 244 ms |
+| Estimated maximum latency | 246 ms |
+| Maximum including clock uncertainty | 374 ms |
+| Deliveries beyond the one-second bound | 0 |
+
+The test ran from one client machine and measured WebSocket receipt after server publish. The suite also passed all 43 tests, including the new authenticated prediction and reconnect integration check. [Phase 8 CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52059427066)
+
+At 360 CSS pixels, the deployed app passed the keyboard checks for section links, Account, predictions, chat, and Ask. Focus stayed on the chosen prediction control as the eligible over changed. Account transitions returned focus to the disclosure and kept one chat and one Ask section. The built app showed loading, empty, error, and reconnect states with a controlled local server. Sampled enabled text contrast ranged from 11.62:1 to 16.77:1, with an 11.76:1 focus ring against the panel. The score announcement uses a polite live region. [WCAG 2.2 text contrast](https://www.w3.org/WAI/WCAG22/Understanding/contrast-minimum.html) · [Status messages](https://www.w3.org/WAI/WCAG22/Understanding/status-messages.html)
