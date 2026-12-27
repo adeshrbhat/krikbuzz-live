@@ -1,7 +1,7 @@
 import type { IncomingMessage, Server } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
-import type { Ball, BallMessage, BallsResponse } from '../shared/cricket.ts';
+import type { BallWithCommentary, BallMessage, BallsResponse, CommentaryMessage } from '../shared/cricket.ts';
 import type { ChatEvent, ChatMessage } from '../shared/chat.ts';
 import type { LeaderboardMessage, LeaderboardResponse } from '../shared/predictions.ts';
 import { parseReplayCursor } from './replay-cursor.ts';
@@ -40,7 +40,7 @@ export function attachBallHub(
     if (sendPayload(viewer, payload ?? JSON.stringify(message))) viewer.lastSeq = message.seq;
   }
 
-  function publishEvent(message: ChatEvent | LeaderboardMessage) {
+  function publishEvent(message: ChatEvent | LeaderboardMessage | CommentaryMessage) {
     if (!viewers.size) return;
     const payload = JSON.stringify(message);
     for (const viewer of viewers) {
@@ -144,7 +144,7 @@ export function attachBallHub(
   heartbeat.unref();
 
   return {
-    publish(matchId: string, ball: Ball) {
+    publish(matchId: string, ball: BallWithCommentary) {
       if (!viewers.size) return;
       const message: BallMessage = { ...ball, type: 'ball', sentAt: Date.now() };
       const payload = JSON.stringify(message);
@@ -157,6 +157,9 @@ export function attachBallHub(
     },
     publishChat(matchId: string, message: ChatMessage) {
       publishEvent({ type: 'chat', matchId, message });
+    },
+    publishCommentary(matchId: string, seq: number, line: string) {
+      publishEvent({ type: 'commentary', matchId, seq, line });
     },
     close() {
       stopped = true;

@@ -3,7 +3,8 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
-import type { Ball, BallMessage, BallsResponse } from '../shared/cricket.ts';
+import type { Ball, BallMessage, BallsResponse, CommentaryMessage } from '../shared/cricket.ts';
+import { commentaryChoices } from '../shared/commentary.ts';
 import type { LeaderboardMessage } from '../shared/predictions.ts';
 import { nextDemoBall } from './demo-match.ts';
 import { attachBallHub } from './websocket.ts';
@@ -31,22 +32,26 @@ async function startHub(readBalls: Parameters<typeof attachBallHub>[1]) {
     await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
   }
 
-  return { connect, close, publish: hub.publish, publishLeaderboard: hub.publishLeaderboard };
+  return { connect, close, publish: hub.publish, publishLeaderboard: hub.publishLeaderboard, publishCommentary: hub.publishCommentary };
 }
 
-test('publishes leaderboard updates to the match without moving the ball cursor', async () => {
-  const hub = await startHub(async () => ({ balls: [] }));
+test('sends commentary in replay and publishes updates without moving the ball cursor', async () => {
+  const [initial, rephrased] = commentaryChoices(fixture[0]);
+  const replayed = { ...fixture[0], commentary: initial };
+  const hub = await startHub(async (id, since) => ({ balls: id === 'demo' && since === 0 ? [replayed] : [] }));
   try {
-    const demo = hub.connect<BallMessage | LeaderboardMessage>('/ws?matchId=demo&since=0');
+    const demo = hub.connect<BallMessage | LeaderboardMessage | CommentaryMessage>('/ws?matchId=demo&since=0');
     const other = hub.connect('/ws?matchId=another');
     await Promise.all([once(demo.socket, 'open'), once(other.socket, 'open')]);
     const response = { leaderboard: [{ userId: 'fan-id', name: 'Fan', points: 10 }] };
-    hub.publish('demo', fixture[0]);
+    await vi.waitFor(() => expect(demo.received).toHaveLength(1));
     hub.publishLeaderboard('demo', response);
+    hub.publishCommentary('demo', replayed.seq, rephrased);
     hub.publish('demo', fixture[1]);
     await vi.waitFor(() => expect(demo.received).toEqual([
-      { ...fixture[0], type: 'ball', sentAt: expect.any(Number) },
+      { ...replayed, type: 'ball', sentAt: expect.any(Number) },
       { type: 'leaderboard', matchId: 'demo', ...response },
+      { type: 'commentary', matchId: 'demo', seq: replayed.seq, line: rephrased },
       { ...fixture[1], type: 'ball', sentAt: expect.any(Number) },
     ]));
     expect(other.received).toEqual([]);

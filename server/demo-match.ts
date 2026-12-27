@@ -90,15 +90,15 @@ function buildMatch(seed: number): Delivery[] {
   return deliveries;
 }
 
-const match = buildMatch(188);
+export const demoDeliveries: readonly Delivery[] = buildMatch(188);
 
 export function nextDemoBall(previous: BallPosition | undefined): Ball {
-  if (!previous) return { ...match[0], seq: 1, cycle: 1 };
+  if (!previous) return { ...demoDeliveries[0], seq: 1, cycle: 1 };
 
-  const index = match.findIndex((ball) =>
+  const index = demoDeliveries.findIndex((ball) =>
     ball.innings === previous.innings && ball.over === previous.over && ball.delivery === previous.delivery);
   if (index === -1) throw new Error('Stored demo ball position is missing from the seeded match.');
 
-  const position = (index + 1) % match.length;
-  return { ...match[position], seq: previous.seq + 1, cycle: previous.cycle + Number(position === 0) };
+  const position = (index + 1) % demoDeliveries.length;
+  return { ...demoDeliveries[position], seq: previous.seq + 1, cycle: previous.cycle + Number(position === 0) };
 }

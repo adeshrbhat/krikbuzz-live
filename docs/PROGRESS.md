@@ -8,7 +8,7 @@
 | 4 | Auth and roles | Complete and verified |
 | 5 | Predictions and leaderboard | Complete and verified |
 | 6 | Chat and moderation | Complete and verified |
-| 7 | Commentary and Ask the match | Pending |
+| 7 | Commentary and Ask the match | In progress |
 | 8 | UI polish, accessibility, integration tests, docs, live load test | Pending |
 | 9 | Conditional enhancements | Pending |
 
@@ -81,6 +81,14 @@ All 22 tests and the production build passed for `15fbbd8`. At 360 px, a fan sen
 Gemini 3.5 Flash-Lite rejected a live test message that passed the word list. The Google AI Studio dashboard recorded the request and showed a free project quota of 15 requests per minute, 250,000 input tokens per minute, and 500 requests per day.
 
 Groq `openai/gpt-oss-20b` is the primary provider in production, with Gemini configured as backup. Groq's free project recorded the call and Render logged a validated response from `api.groq.com`. The live chat rejected the test phrase and it stayed absent from public history after reload. Render records the provider hostname on a validated result. The active Groq base limits were 10 requests per minute and 100 requests per day. All 23 tests and the build passed. Provider failover was tested with simulated responses. [Phase 6 provider verification CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52056134721)
+
+## Phase 7 checklist
+
+- [x] Add immediate ball commentary, background batches, caching by match position, and replay.
+- [x] Add authenticated Ask with current-cycle facts, verified phrasings, and the Ask box.
+- [x] Verify grounding, replay, background isolation, caching, and the API on PostgreSQL.
+- [x] Apply and verify the scoped hosted commentary migration.
+- [ ] Verify commentary and Ask on Render at 360 px.
 
 ## Contract assumptions for later phases
 

@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from 'pg';
 import type { Ball, BallsResponse, MatchesResponse } from '../shared/cricket.ts';
+import { templateCommentary } from '../shared/commentary.ts';
 import { nextPredictionTarget } from '../shared/predictions.ts';
 import type { Prediction } from '../shared/predictions.ts';
 import { computeScorecard } from '../shared/scorecard.ts';
@@ -14,8 +15,9 @@ const ballColumns = `
   wicket_type AS "wicketType", player_out AS "playerOut"
 `;
 
-export async function listMatches(pool: Pool): Promise<MatchesResponse> {
-  type MatchRow = { id: string; homeTeam: string; awayTeam: string; status: string; balls: Ball[] | null };
+type MatchRow = { id: string; homeTeam: string; awayTeam: string; status: string; balls: Ball[] | null };
+
+async function readMatchSnapshots(pool: Pool, matchId: string | null) {
   const { rows } = await pool.query<MatchRow>(`
     SELECT m.id, m.home_team AS "homeTeam", m.away_team AS "awayTeam", m.status,
       (SELECT json_agg(ball ORDER BY seq) FROM (
@@ -25,9 +27,18 @@ export async function listMatches(pool: Pool): Promise<MatchesResponse> {
         )
       ) AS ball) AS balls
     FROM krikbuzz.matches AS m
+    WHERE $1::text IS NULL OR m.id = $1
     ORDER BY m.id
-  `);
+  `, [matchId]);
+  return rows;
+}
 
+export async function readMatchSnapshot(pool: Pool, matchId: string) {
+  return (await readMatchSnapshots(pool, matchId))[0];
+}
+
+export async function listMatches(pool: Pool): Promise<MatchesResponse> {
+  const rows = await readMatchSnapshots(pool, null);
   return {
     matches: rows.map(({ balls, ...match }) => ({
       ...match,
@@ -38,7 +49,9 @@ export async function listMatches(pool: Pool): Promise<MatchesResponse> {
   };
 }
 
-export async function listBalls(pool: Pool, matchId: string, since: number): Promise<BallsResponse | null> {
+export async function listBalls(
+  pool: Pool, matchId: string, since: number, commentaryFor: (ball: Ball) => string = templateCommentary,
+): Promise<BallsResponse | null> {
   const { rows } = await pool.query<{ balls: Ball[] | null }>(`
     SELECT (SELECT json_agg(ball ORDER BY seq) FROM (
       SELECT ${ballColumns} FROM krikbuzz.balls
@@ -48,7 +61,7 @@ export async function listBalls(pool: Pool, matchId: string, since: number): Pro
     WHERE m.id = $1
   `, [matchId, since]);
 
-  return rows[0] ? { balls: rows[0].balls ?? [] } : null;
+  return rows[0] ? { balls: (rows[0].balls ?? []).map((ball) => ({ ...ball, commentary: commentaryFor(ball) })) } : null;
 }
 
 async function withDemoMatchLock<T>(pool: Pool, work: (client: PoolClient) => Promise<T>) {
@@ -57,8 +70,8 @@ async function withDemoMatchLock<T>(pool: Pool, work: (client: PoolClient) => Pr
 
   try {
     await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
-    // Take the match lock before reading the last ball so overlapping processes see the last commit.
-    const match = await client.query('SELECT id FROM krikbuzz.matches WHERE id = $1 FOR UPDATE', [demoId]);
+    // Serialize simulation and picks while allowing foreign-key checks from the commentary cache.
+    const match = await client.query('SELECT id FROM krikbuzz.matches WHERE id = $1 FOR NO KEY UPDATE', [demoId]);
     if (!match.rowCount) throw new Error('The demo match is missing. Apply the database migrations.');
     const result = await work(client);
     await client.query('COMMIT');

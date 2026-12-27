@@ -19,7 +19,9 @@ export type Ball = {
   playerOut: string | null;
 };
 
-export type BallMessage = Ball & { type: 'ball'; sentAt: number };
+export type BallWithCommentary = Ball & { commentary?: string };
+export type BallMessage = BallWithCommentary & { type: 'ball'; sentAt: number };
+export type CommentaryMessage = { type: 'commentary'; matchId: string; seq: number; line: string };
 
 export type Scorecard = {
   cycle: number;
@@ -53,4 +55,4 @@ type Match = {
 };
 
 export type MatchesResponse = { matches: Match[] };
-export type BallsResponse = { balls: Ball[] };
+export type BallsResponse = { balls: BallWithCommentary[] };

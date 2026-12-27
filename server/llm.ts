@@ -1,11 +1,13 @@
 import type { z } from 'zod';
 import { createRateLimiter } from './rate-limit.ts';
 
-export type Llm = <T>(instructions: string, input: string, output: z.ZodType<T>, timeoutMs: number) => Promise<T | undefined>;
+export type Llm = <T>(
+  instructions: string, input: string, output: z.ZodType<T>, timeoutMs: number, maxOutputTokens?: number,
+) => Promise<T | undefined>;
 type Provider = {
   url: string;
   headers: Record<string, string>;
-  body: (instructions: string, input: string) => object;
+  body: (instructions: string, input: string, maxOutputTokens: number) => object;
   content: (response: Response) => Promise<string | undefined>;
   limited?: () => boolean;
   retryAt: number;
@@ -25,8 +27,9 @@ export function createLlm(env: NodeJS.ProcessEnv, request = fetch): Llm {
   if (groqModel && groqKey) providers.push({
     url: 'https://api.groq.com/openai/v1/chat/completions',
     headers: { Authorization: `Bearer ${groqKey}` },
-    body: (instructions: string, input: string) => ({
-      model: groqModel, max_completion_tokens: 256, temperature: 0,
+    body: (instructions, input, maxOutputTokens) => ({
+      model: groqModel, max_completion_tokens: maxOutputTokens, temperature: 0,
+      ...(maxOutputTokens > 256 && groqModel === 'openai/gpt-oss-20b' ? { reasoning_effort: 'low' } : {}),
       response_format: { type: 'json_object' },
       messages: [{ role: 'system', content: instructions }, { role: 'user', content: input }],
     }),
@@ -41,10 +44,10 @@ export function createLlm(env: NodeJS.ProcessEnv, request = fetch): Llm {
   if (geminiModel && geminiKey) providers.push({
     url: `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(geminiModel)}:generateContent`,
     headers: { 'x-goog-api-key': geminiKey },
-    body: (instructions: string, input: string) => ({
+    body: (instructions, input, maxOutputTokens) => ({
       systemInstruction: { parts: [{ text: instructions }] },
       contents: [{ role: 'user', parts: [{ text: input }] }],
-      generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 256, temperature: 0 },
+      generationConfig: { responseMimeType: 'application/json', maxOutputTokens, temperature: 0 },
     }),
     async content(response) {
       const data: { candidates?: { content?: { parts?: { text?: string; thought?: boolean }[] } }[] } = await response.json();
@@ -54,7 +57,7 @@ export function createLlm(env: NodeJS.ProcessEnv, request = fetch): Llm {
     retryAt: 0,
   });
 
-  return async (instructions, input, output, timeoutMs) => {
+  return async (instructions, input, output, timeoutMs, maxOutputTokens = 256) => {
     const deadline = performance.now() + timeoutMs;
     for (const [index, provider] of providers.entries()) {
       const remaining = Math.ceil(deadline - performance.now());
@@ -66,7 +69,7 @@ export function createLlm(env: NodeJS.ProcessEnv, request = fetch): Llm {
         const response = await request(provider.url, {
           method: 'POST', signal, redirect: 'error',
           headers: { 'Content-Type': 'application/json', ...provider.headers },
-          body: JSON.stringify(provider.body(instructions, input)),
+          body: JSON.stringify(provider.body(instructions, input, maxOutputTokens)),
         });
         if (!response.ok) {
           if (response.status === 429) {

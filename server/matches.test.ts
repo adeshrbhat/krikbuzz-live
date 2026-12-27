@@ -1,6 +1,7 @@
 import { Pool } from 'pg';
 import request from 'supertest';
 import { afterAll, beforeEach, describe, expect, test, vi } from 'vitest';
+import { templateCommentary } from '../shared/commentary.ts';
 import type { Ball } from '../shared/cricket.ts';
 import type { PredictionBucket } from '../shared/predictions.ts';
 import { computeScorecard } from '../shared/scorecard.ts';
@@ -10,6 +11,8 @@ import { settleOver } from './predictions.ts';
 import { createSimulator } from './simulator.ts';
 
 const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+
+const withCommentary = (ball: Ball) => ({ ...ball, commentary: templateCommentary(ball) });
 
 describe.skipIf(!testDatabaseUrl)('match persistence and API on disposable PostgreSQL', () => {
   const pool = new Pool({ connectionString: testDatabaseUrl });
@@ -56,8 +59,8 @@ describe.skipIf(!testDatabaseUrl)('match persistence and API on disposable Postg
 
     const delivered = [first, second, ...resumed];
     const replay = await api.get('/api/matches/demo/balls?since=2').expect(200);
-    expect(replay.body).toEqual({ balls: resumed });
-    expect((await api.get('/api/matches/demo/balls').expect(200)).body).toEqual({ balls: delivered });
+    expect(replay.body).toEqual({ balls: resumed.map(withCommentary) });
+    expect((await api.get('/api/matches/demo/balls').expect(200)).body).toEqual({ balls: delivered.map(withCommentary) });
     expect((await api.get('/api/matches/demo/balls?since=9007199254740991').expect(200)).body).toEqual({ balls: [] });
     await api.get('/api/matches/unknown/balls').expect(404);
     for (const since of ['-1', '1.5', '', '9007199254740992', '1&since=2']) {
@@ -89,10 +92,48 @@ describe.skipIf(!testDatabaseUrl)('match persistence and API on disposable Postg
     const balls: Ball[] = response.body.balls;
     expect(balls).toHaveLength(5_000);
     expect(balls[0].seq).toBe(4);
-    expect(balls.slice(-2)).toEqual([previous, saved]);
+    expect(balls.slice(-2)).toEqual([previous, saved].map(withCommentary));
     expect((await api.get('/api/matches').expect(200)).body.matches).toContainEqual(expect.objectContaining({
       id: 'demo', cycleStartSeq: 5002, lastSeq: 5003, scorecard: computeScorecard([previous, saved]),
     }));
+  });
+
+  test('answers supported questions from persisted match data and requires authentication', async () => {
+    const path = '/api/matches/demo/ask';
+    const { body: fan } = await api.post('/api/auth/signup').send({
+      email: 'ask-fan@example.com', name: 'Ask Fan', password: 'test-password-only',
+    }).expect(201);
+    const authorization = `Bearer ${fan.token}`;
+    await api.post(path).send({ question: 'What is the score?' }).expect(401);
+    await api.post(path).set('Authorization', authorization).send({ question: '   ' }).expect(400);
+    await api.post('/api/matches/unknown/ask').set('Authorization', authorization).send({ question: 'Score?' }).expect(404);
+    expect((await api.post(path).set('Authorization', authorization).send({ question: 'Score?' }).expect(200)).body)
+      .toEqual({ answer: 'The current demo cycle has no recorded deliveries yet.' });
+
+    await simulator.advance(6);
+    const answer = await api.post(path).set('Authorization', authorization).send({ question: 'What is the score?' }).expect(200);
+    expect(answer.body).toEqual({ answer: 'Cedar City are 5/2 after 1.0 overs.' });
+    const unsupported = await api.post(path).set('Authorization', authorization).send({ question: 'Who will win the next match?' }).expect(200);
+    expect(unsupported.body.answer).toMatch(/^That question cannot be answered/);
+  });
+
+  test('advances the simulator while a commentary cache write holds a foreign-key lock', async () => {
+    const cacheWriter = await pool.connect();
+    try {
+      await cacheWriter.query('BEGIN');
+      await cacheWriter.query(`
+        INSERT INTO krikbuzz.commentary_cache (match_id, innings, over_number, delivery, line)
+        VALUES ('demo', 2, 20, 99, 'Temporary lock test')
+      `);
+      const [ball] = await Promise.race([
+        simulator.advance(),
+        new Promise<never>((_resolve, reject) => setTimeout(() => reject(new Error('Simulator waited on the cache write.')), 2_000).unref()),
+      ]);
+      expect(ball.seq).toBe(1);
+    } finally {
+      await cacheWriter.query('ROLLBACK');
+      cacheWriter.release();
+    }
   });
 
   test('locks on an illegal first delivery, scores extras and partial overs, and voids unplayed overs', async () => {

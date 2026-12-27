@@ -34,7 +34,7 @@ Run `npm run db:migrate` from your workstation. It applies pending SQL files fro
 | `JWT_SECRET` | Required random signing secret. Generate at least 32 random bytes. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Set both to seed the admin at startup. The admin password is updated on restart if the configured value changes. |
 
-For AI moderation, configure either or both provider pairs in Render's environment settings. Use `GROQ_API_KEY` with `GROQ_MODEL=openai/gpt-oss-20b` for the primary model and `GEMINI_API_KEY` with `GEMINI_MODEL=gemini-3.5-flash-lite` for backup. Groq publishes a free limit of 10 requests per minute and 100 per day for that model. Gemini's active limits depend on the project. Use free-tier projects for this deployment. [Groq limits](https://console.groq.com/docs/rate-limits), [Gemini limits](https://aistudio.google.com/docs/rate-limits), [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
+For AI moderation, commentary, and Ask phrasing, configure either or both provider pairs in Render's environment settings. Use `GROQ_API_KEY` with `GROQ_MODEL=openai/gpt-oss-20b` for the primary model and `GEMINI_API_KEY` with `GEMINI_MODEL=gemini-3.5-flash-lite` for backup. Groq publishes a free limit of 10 requests per minute and 100 per day for that model. Gemini's active limits depend on the project. Use free-tier projects for this deployment. [Groq limits](https://console.groq.com/docs/rate-limits), [Gemini limits](https://aistudio.google.com/docs/rate-limits), [Gemini pricing](https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite)
 
 ## Deploy on Render
 
@@ -42,7 +42,7 @@ For AI moderation, configure either or both provider pairs in Render's environme
 2. In the Render Dashboard, create a Blueprint connected to the `main` branch with `render.yaml` at the repository root. Confirm the web service is on the Free plan.
 3. Open the deployed service URL and check that `GET /api/health` returns `{"status":"ok"}`.
 
-Set Render's `DATABASE_URL` to the session pooler URI with `sslmode=verify-full` and a dedicated PostgreSQL login. The deployed `krikbuzz_runtime` role can read and lock match rows, read and write balls, and use the columns granted by the auth, predictions, and chat migrations. Apply migrations separately with the database owner login before deploying the app. [Supabase database roles](https://supabase.com/docs/guides/database/postgres/roles)
+Set Render's `DATABASE_URL` to the session pooler URI with `sslmode=verify-full` and a dedicated PostgreSQL login. The deployed `krikbuzz_runtime` role can read and lock match rows, read and write balls, and use the columns granted by the auth, prediction, chat, and commentary migrations. Apply migrations separately with the database owner login before deploying the app. [Supabase database roles](https://supabase.com/docs/guides/database/postgres/roles)
 
 Upload the Supabase CA as a Render secret file named `supabase-ca.crt`, and set `NODE_EXTRA_CA_CERTS` to `/etc/secrets/supabase-ca.crt`. [Render secret files](https://render.com/docs/configure-environment-variables), [Node.js CA configuration](https://nodejs.org/api/cli.html#node_extra_ca_certsfile)
 
@@ -85,6 +85,14 @@ Anyone can read `GET /api/matches/demo/leaderboard`. The `{leaderboard}` array c
 Moderation checks a word list before calling the configured AI providers. Groq and Gemini share a two-second deadline. If both are unavailable, exceed their quotas, or fail to produce a verdict, the word-list result applies. The moderation request sends the message text and classification instructions.
 
 A successful post returns `201` with `{message}` containing `id`, `name`, `text`, and `createdAt`. `GET /api/matches/demo/chat` returns the latest 50 messages in `{messages}`, with the oldest of those first. The WebSocket sends `{type:"chat",matchId:"demo",message}` after storage. The browser refreshes recent history on reconnect and renders names and messages as text.
+
+## Commentary and Ask the Match
+
+Every delivery includes a `commentary` line in HTTP and WebSocket replay and in live ball frames. The template uses the committed ball's names, runs, extras, and wicket. A separate background job asks the provider to select a verified phrasing for up to 20 demo positions per batch. It waits at least a minute between batches, stores only matching lines in `commentary_cache`, and reuses them across cycles and restarts. When a cached line becomes available for a displayed ball, its `{type:"commentary",matchId,seq,line}` update leaves the ball sequence unchanged. Ball publication never waits for the background job.
+
+`POST /api/matches/demo/ask` requires a bearer token and `{question}` of 1–280 characters. It returns `200` and `{answer}`. Ask supports the score, top scorer, top wicket-taker, run rate, named batting and bowling figures, the latest over with a recorded delivery, extras, and the chase target. It uses only the latest committed cycle. Users can specify first or second innings for questions about innings figures. Unsupported questions receive an explanation in the same response shape.
+
+Ask computes facts in code and sends only verified phrasings to the provider. The returned phrasing must exactly match one for the current snapshot, including all names, numbers, and their relationships. A missing or invalid verdict returns the first verified phrasing. Ask shares the same provider quotas as commentary and moderation, with a three-second deadline for its AI request.
 
 ## Load test
 

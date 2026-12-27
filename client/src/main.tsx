@@ -1,22 +1,15 @@
 import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import type { AuthResponse } from '../../shared/auth.ts';
-import type { Ball } from '../../shared/cricket.ts';
+import { templateCommentary } from '../../shared/commentary.ts';
 import { nextPredictionTarget } from '../../shared/predictions.ts';
 import { computeScorecard } from '../../shared/scorecard.ts';
 import { Account } from './account.tsx';
+import { AskMatch } from './ask.tsx';
 import { Chat } from './chat.tsx';
 import { useLiveMatch } from './live-match.ts';
 import { Leaderboard, PredictionChoices } from './predictions.tsx';
 import './styles.css';
-
-function describeBall(ball: Ball) {
-  const details: string[] = [];
-  if (ball.wicketType) details.push(`${ball.playerOut} out (${ball.wicketType.replace('-', ' ')})`);
-  if (ball.batRuns) details.push(`${ball.batRuns} ${ball.batRuns === 1 ? 'run' : 'runs'}`);
-  if (ball.extraType) details.push(`${ball.extraRuns} ${ball.extraType.replace('-', ' ')}`);
-  return details.join(' · ') || 'Dot ball';
-}
 
 function App() {
   const [session, setSession] = useState<AuthResponse>();
@@ -94,6 +87,8 @@ function App() {
 
       <Chat key={session?.user.id} {...chat} session={session?.token} receive={receiveChat}
         sessionExpired={(token) => setSession((current) => current?.token === token ? undefined : current)} />
+      <AskMatch key={session?.user.id} token={session?.token}
+        sessionExpired={(token) => setSession((current) => current?.token === token ? undefined : current)} />
 
       {snapshot && (
         <section aria-labelledby="latest-deliveries">
@@ -105,7 +100,7 @@ function App() {
                   <p className="text-xs tabular-nums text-emerald-100">
                     Innings {ball.innings} · Over {ball.over}, ball {ball.delivery}
                   </p>
-                  <p className="text-sm font-medium">{describeBall(ball)}</p>
+                  <p className="wrap-anywhere text-sm font-medium">{ball.commentary ?? templateCommentary(ball)}</p>
                 </li>
               ))}
             </ol>

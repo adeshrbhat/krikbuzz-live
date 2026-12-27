@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { Ball, BallMessage, BallsResponse, MatchesResponse } from '../../shared/cricket.ts';
+import type { BallWithCommentary, BallMessage, BallsResponse, CommentaryMessage, MatchesResponse } from '../../shared/cricket.ts';
 import { chatHistorySize } from '../../shared/chat.ts';
 import type { ChatEvent, ChatMessage, ChatResponse } from '../../shared/chat.ts';
 import type { LeaderboardMessage, LeaderboardResponse } from '../../shared/predictions.ts';
 
-type Snapshot = { match: MatchesResponse['matches'][number]; balls: Ball[] };
+type Snapshot = { match: MatchesResponse['matches'][number]; balls: BallWithCommentary[] };
 type Connection = 'Connecting' | 'Live' | 'Reconnecting';
 type LeaderboardState = { data?: LeaderboardResponse; error?: boolean };
 type ChatState = { messages?: ChatMessage[]; error?: boolean };
@@ -90,7 +90,7 @@ export function useLiveMatch() {
       stream.onmessage = (event) => {
         if (controller.signal.aborted || reloadSnapshot || !current || typeof event.data !== 'string') return;
 
-        let message: BallMessage | LeaderboardMessage | ChatEvent | null;
+        let message: BallMessage | LeaderboardMessage | ChatEvent | CommentaryMessage | null;
         try {
           message = JSON.parse(event.data);
         } catch {
@@ -103,6 +103,16 @@ export function useLiveMatch() {
         }
         if (message?.type === 'chat' && message.matchId === 'demo' && Number.isSafeInteger(message.message?.id)) {
           receiveChat(message.message);
+          return;
+        }
+        if (message?.type === 'commentary' && message.matchId === 'demo' && typeof message.line === 'string') {
+          const { seq, line } = message;
+          const index = current.balls.findIndex((ball) => ball.seq === seq);
+          if (index < 0 || current.balls[index].commentary === line) return;
+          const balls = [...current.balls];
+          balls[index] = { ...balls[index], commentary: line };
+          current = { ...current, balls };
+          setSnapshot(current);
           return;
         }
         if (message?.type !== 'ball' || !Number.isSafeInteger(message.seq) || message.seq <= lastSeq) return;

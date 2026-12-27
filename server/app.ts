@@ -3,15 +3,18 @@ import express from 'express';
 import type { ErrorRequestHandler } from 'express';
 import type { Pool } from 'pg';
 import { z } from 'zod';
+import { maxQuestionLength } from '../shared/ask.ts';
+import type { AskResponse } from '../shared/ask.ts';
 import type { Ball, BallsResponse } from '../shared/cricket.ts';
 import { maxChatLength } from '../shared/chat.ts';
 import type { ChatMessage } from '../shared/chat.ts';
 import type { HealthResponse } from '../shared/health.ts';
 import { predictionBuckets } from '../shared/predictions.ts';
 import { createAuth } from './auth.ts';
+import { answerQuestion } from './ask.ts';
 import { listChat, saveChat } from './chat.ts';
 import type { Llm } from './llm.ts';
-import { listBalls, listMatches, submitDemoPrediction } from './matches.ts';
+import { listBalls, listMatches, readMatchSnapshot, submitDemoPrediction } from './matches.ts';
 import { isAbusive } from './moderation.ts';
 import { listLeaderboard } from './predictions.ts';
 import { createRateLimiter } from './rate-limit.ts';
@@ -22,11 +25,13 @@ type AppOptions = {
   advance: (count: number) => Promise<Ball[]>;
   enqueue: <T>(work: () => Promise<T>) => Promise<T>;
   llm?: Llm;
+  commentaryFor?: (ball: Ball) => string;
   publishChat?: (matchId: string, message: ChatMessage) => void;
   behindRenderProxy?: boolean;
 };
 
 const simulateBody = z.object({ count: z.int().min(1).max(30).default(1) });
+const askBody = z.object({ question: z.string().trim().min(1).max(maxQuestionLength) });
 const chatBody = z.object({
   text: z.string().trim().min(1).max(maxChatLength).refine((text) => !/[\x00-\x1f\x7f]/u.test(text)),
 });
@@ -59,7 +64,7 @@ export function createApp(pool: Pool, options: AppOptions) {
       return;
     }
 
-    const result = await listBalls(pool, request.params.id, since);
+    const result = await listBalls(pool, request.params.id, since, options.commentaryFor);
     if (!result) {
       response.status(404).json({ error: 'Match not found' });
       return;
@@ -68,6 +73,21 @@ export function createApp(pool: Pool, options: AppOptions) {
   });
 
   app.use('/api/auth', auth.router);
+  app.post('/api/matches/:id/ask', auth.authenticate, express.json({ limit: '4kb' }), async (request, response) => {
+    const input = askBody.safeParse(request.body);
+    if (!input.success) {
+      response.status(400).json({ error: `Enter a question of 1 to ${maxQuestionLength} characters.` });
+      return;
+    }
+    const matchId = request.params.id;
+    const match = typeof matchId === 'string' ? await readMatchSnapshot(pool, matchId) : undefined;
+    if (!match) {
+      response.status(404).json({ error: 'Match not found' });
+      return;
+    }
+    response.json({ answer: await answerQuestion(input.data.question, match, options.llm) } satisfies AskResponse);
+  });
+
   app.get('/api/matches/:id/chat', async (request, response) => {
     if (request.params.id !== 'demo') {
       response.status(404).json({ error: 'Match not found' });
