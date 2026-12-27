@@ -1,10 +1,23 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time cricket match centre. One Express service runs the demo simulator and serves the live scores, commentary, predictions, leaderboard, chat, Ask the Match, and their APIs. [Live app](https://krikbuzz-live-yxpv.onrender.com/) · [Live health endpoint](https://krikbuzz-live-yxpv.onrender.com/api/health)
+Krikbuzz Live is a real-time cricket match centre. One Express service runs the demo simulator and serves the live scores, commentary, predictions, leaderboard, chat, Ask the Match, innings highlights, and their APIs. [Live app](https://krikbuzz-live-yxpv.onrender.com/) · [Live health endpoint](https://krikbuzz-live-yxpv.onrender.com/api/health)
+
+## Feature status
+
+| Feature | Status |
+| --- | --- |
+| Live scorecard, ball replay, and WebSocket reconnect | Live |
+| Fan signup, login, and admin-controlled simulation | Live |
+| Next-over predictions and leaderboard | Live |
+| Moderated chat and public chat history | Live |
+| Ball commentary, grounded Ask, and three innings highlights | Live |
+| Offline scorecard, wicket notifications, voice Ask, and Redis fan-out | Optional and planned |
+
+The latest implementation passed 47 automated tests. The Phase 8 live benchmark delivered all 600 expected frames to 50 viewers in 30 seconds, with no misses, duplicates, or disconnects. [Latest implementation CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52086721464) · [Benchmark details](docs/WALKTHROUGH.md#final-verification-on-render) · [HTTP and WebSocket contract](docs/HANDOFF.md#api-and-websocket-contract)
 
 ## Run locally
 
-Use the Node.js version pinned in `.node-version`. Copy `.env.example` to `.env` and set the database connection and JWT secret before running these commands.
+Use the Node.js version pinned in `.node-version`. Copy the environment template to `.env` and set the database connection and JWT secret before running these commands. [`.env.example`](.env.example)
 
 ```sh
 npm ci
@@ -58,6 +71,17 @@ Set `JWT_SECRET`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` in Render's environment se
 
 Log in as the admin and select **Advance one ball**. API clients can send `POST /api/matches/demo/simulate` with an `Authorization: Bearer <token>` header and an optional JSON body such as `{"count":3}`. The count defaults to one and must be an integer from 1 to 30. The response contains the saved balls.
 
+### Evaluator test logins
+
+| Environment | Role | How to sign in |
+| --- | --- | --- |
+| Live | Viewer | Open the live app in a signed-out window to watch scores, deliveries, standings, chat, and innings highlights. |
+| Live | Fan | Choose **Log in or sign up**, then **Sign up**. Use your own test email or a unique address like `reviewer-<unique>@example.test` and choose a password. Sign in with the same details to test predictions, chat, and Ask. |
+| Local disposable database | Fan | Sign up as `reviewer-fan@example.test` with the local example password `local-fan-review-only`. Use those details on **Log in**. |
+| Local disposable database | Admin | Set `ADMIN_EMAIL=reviewer-admin@example.test` and `ADMIN_PASSWORD=local-admin-review-only` in local `.env` before `npm start`. Sign in with those details and select **Advance one ball**. |
+
+The local example passwords are public test values. Use a private password for every hosted admin account. [Live app](https://krikbuzz-live-yxpv.onrender.com/)
+
 ## Demo simulation and replay
 
 `GET /api/matches` includes the current cycle's scorecard. `GET /api/matches/demo/balls?since=123` returns retained balls with sequence numbers greater than 123 in ascending order. Omit `since` for all retained balls.
@@ -101,6 +125,26 @@ Ask computes facts in code and sends only verified phrasings to the provider. Th
 The score view shows three highlights from the latest completed innings. `GET /api/matches/demo/innings-summary` is public and returns `{summary}`, with the cycle, innings, team, and three highlights, or `summary: null` before the first innings ends. The previous completed innings remains available at the start of a new cycle.
 
 The server computes the highlights from recorded deliveries. The provider selects an exact set of verified phrasings within three seconds. The server shares one request among concurrent viewers and reuses the resulting phrasing in memory when the seeded innings repeats. If the provider is unavailable or changes a fact, the code supplies all three highlights. Ball delivery stays independent of this read.
+
+## AI usage log
+
+OpenAI Codex assisted with development in the Ponytail workflow. This log records the scope of that assistance and the checks run against the resulting code.
+
+| Stage | AI assistance | Verification |
+| --- | --- | --- |
+| Phases 1–3 | Scaffolded the app and deployment, implemented the simulator and replay, and wrote tests and the load script. | PostgreSQL integration tests, deployed reconnect checks, and a 50-viewer benchmark. |
+| Phases 4–6 | Implemented authentication, prediction settlement, chat, and the two moderation adapters. | Role and API tests, live prediction settlement, and production moderation checks for each provider. |
+| Phases 7–9 | Implemented grounded commentary, Ask, and innings highlights. Assisted with accessibility checks, documentation, and the final live benchmark. | Invalid model output tests, mobile keyboard and layout checks, delivery replay comparison, and CI. |
+
+At runtime, the shared adapter uses `openai/gpt-oss-20b` on Groq and `gemini-3.5-flash-lite` on Gemini. The application shares provider request limits across AI features.
+
+| Runtime feature | Provider input and output | Fallback |
+| --- | --- | --- |
+| Chat moderation | Submitted chat text and moderation instructions. The provider returns a structured verdict. | Local word list. |
+| Ball commentary | Candidate wording derived from stored deliveries. The provider selects verified text. | Immediate ball template. |
+| Ask and innings highlights | Candidate answers or highlights derived from committed match data. The provider selects an approved phrasing or set. | Deterministic wording from the same match facts. |
+
+See the [phase-by-phase verification record](docs/PROGRESS.md) and [provider behavior](docs/ARCHITECTURE.md#authentication-and-provider-limits).
 
 ## Load test
 

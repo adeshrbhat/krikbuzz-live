@@ -21,7 +21,21 @@ flowchart LR
 | HTTP and auth | [app.ts](../server/app.ts), [auth.ts](../server/auth.ts) | Validates input, verifies bearer tokens against stored users, restricts simulation to admins, and serves the Vite build. |
 | Simulation and scoring | [simulator.ts](../server/simulator.ts), [matches.ts](../server/matches.ts), [predictions.ts](../server/predictions.ts) | Serializes deliveries and predictions, commits balls and settlements, and resumes from the last committed record. |
 | Realtime | [websocket.ts](../server/websocket.ts), [live-match.ts](../client/src/live-match.ts) | Buffers during replay, removes duplicate sequences, limits send buffers, and reconnects with jitter. |
-| Match facts and model calls | [scorecard.ts](../shared/scorecard.ts), [ask.ts](../server/ask.ts), [commentary.ts](../server/commentary.ts), [llm.ts](../server/llm.ts) | Computes facts from recorded deliveries, validates AI responses, applies deadlines and quota limits, and caches phrasing by match position. |
+| Match facts and model calls | [scorecard.ts](../shared/scorecard.ts), [ask.ts](../server/ask.ts), [commentary.ts](../server/commentary.ts), [innings-summary.ts](../server/innings-summary.ts), [llm.ts](../server/llm.ts) | Computes facts from recorded deliveries, validates AI responses, applies deadlines and quota limits, and caches verified wording. |
+
+## Data model
+
+| Table | Primary key | Relationships and purpose |
+| --- | --- | --- |
+| `users` | `id` | Owns predictions and chat messages. Email is unique case-insensitively. Stores the role and bcrypt password hash. |
+| `matches` | `id` | Parent of balls, predictions, messages, and commentary. Stores team names and status. |
+| `balls` | `(match_id, seq)` | References `matches`. A separate unique key covers the match, cycle, innings, over, and delivery position. |
+| `predictions` | `(match_id, cycle, innings, over_number, user_id)` | References `matches` and `users`. Stores one pick per user per over and its settlement. |
+| `chat_messages` | `id` | References `matches` and `users`. Stores accepted messages and timestamps. |
+| `commentary_cache` | `(match_id, innings, over_number, delivery)` | References `matches`. A fixed fixture position can reuse the same verified wording across cycles. |
+| `schema_migrations` | `filename` | Records which migrations were applied. |
+
+Scorecards and innings highlights are derived from recorded balls. [Initial schema](../server/migrations/001_initial.sql)
 
 ## Persistence and ordering
 
