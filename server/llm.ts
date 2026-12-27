@@ -80,7 +80,10 @@ export function createLlm(env: NodeJS.ProcessEnv, request = fetch): Llm {
         const content = await provider.content(response);
         if (!content || signal.aborted) continue;
         const parsed = output.safeParse(JSON.parse(content));
-        if (parsed.success) return parsed.data;
+        if (parsed.success) {
+          if (env.RENDER === 'true') console.info('LLM response accepted from', new URL(provider.url).hostname);
+          return parsed.data;
+        }
       } catch {
         // Timeout, network errors, and invalid output all leave the next provider available.
       }
