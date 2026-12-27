@@ -1,14 +1,14 @@
 # Krikbuzz Live project handoff
 
-This document records the core build through production verification of the mobile and load-test release on commit `5aad8e8`. The phase checklist is the source of truth as work continues. [Progress checklist](PROGRESS.md)
+This document records the core build and the first optional Phase 9 feature, verified innings highlights on commit `8eed65b`. The phase checklist is the source of truth as work continues. [Progress checklist](PROGRESS.md)
 
 ## Where the project stands
 
 Krikbuzz Live is a real-time cricket match centre. It runs a seeded T20 match with fictional players and shows live scores, deliveries, commentary, next-over predictions, a leaderboard, match chat, and Ask the Match. One Express service runs the simulator and serves the React app, HTTP API, and WebSocket from the same URL. [Open the live app](https://krikbuzz-live-yxpv.onrender.com/)
 
-**All eight core phases are complete.** The final 360 px checks and 50-viewer benchmark passed. Phase 9 is optional and awaits approval.
+**All eight core phases and the optional innings highlights are live.** The final 360 px checks and 50-viewer benchmark passed. Further Phase 9 features are optional.
 
-All 43 tests and the production build passed. Fifty viewers received all 600 expected deliveries, with estimated p95 latency of 244 ms and a 374 ms maximum including clock uncertainty. [Latest verified code commit](https://github.com/adeshrbhat/krikbuzz-live/commit/5aad8e82ac8546d7439268552326e731a7e1ad86) · [CI run](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52059427066)
+All 47 tests and the production build passed for the highlights release. In the Phase 8 benchmark, 50 viewers received all 600 expected deliveries, with estimated p95 latency of 244 ms and a 374 ms maximum including clock uncertainty. [Highlights CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52086721464) · [Phase 8 benchmark](WALKTHROUGH.md#final-verification-on-render)
 
 ## What happened by phase
 
@@ -22,6 +22,7 @@ All 43 tests and the production build passed. Fifty viewers received all 600 exp
 | 6 · Chat and moderation | Added public chat history, signed-in posting, a sliding-window throttle, word-list moderation, Groq and Gemini adapters, a two-second moderation deadline, and live chat. Applied the scoped chat grants in Supabase after authorization. Configured dedicated free-tier keys and request caps for Groq and Gemini. | At 360 px, a signed-out viewer received a fan’s message without reloading. A word-list rejection stayed out of history and the feed. Both providers rejected separate live messages that passed the word list. Twenty-three tests and the latest build passed. [Latest CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52056134721) |
 | 7 · Commentary and Ask the Match | Added immediate ball commentary, a persisted cache filled in background batches, and an Ask box backed by current-cycle facts. Applied the scoped commentary cache grant in Supabase. | At 360 px, a keyboard-submitted answer matched the scorecard and a prediction question was declined. Verified a 20-position cache batch, 375 deliveries with valid replay commentary across two cycles, and three sequenced WebSocket deliveries with commentary. Forty-two tests and the build passed. [CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52057814822) |
 | 8 · Polish and final checks | Added keyboard section links, targeted score announcements, focus retention, stable account transitions, and an integration check spanning auth, socket replay, prediction settlement, and Ask. Completed the setup, architecture, and walkthrough docs. | Verified the full 360 px review and the 50-viewer benchmark with all 600 expected frames and zero misses, duplicates, or disconnects. Forty-three tests and the build passed. [Verification details](WALKTHROUGH.md#final-verification-on-render) |
+| 9 · Innings highlights | Added three verified highlights for the latest completed innings, with template fallback and reuse across repeated cycles. | The live API matched recorded balls, and all three highlights fit at 360 px. Forty-seven tests and the build passed. [CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52086721464) |
 
 The public leaderboard contains the **Krikbuzz Demo Fan** test entry with 10 points. The public chat contains a benign smoke-test message from **Krikbuzz Chat Test**.
 
@@ -62,6 +63,7 @@ The public leaderboard contains the **Krikbuzz Demo Fan** test entry with 10 poi
 | `GET /api/matches/:id/leaderboard` | Public | `{leaderboard}` with `userId`, `name`, and `points` |
 | `POST /api/matches/:id/chat` | Bearer token | `{text}` → `201` and `{message}`. Invalid text returns `400`, abuse returns `422`, and throttled requests return `429` with `Retry-After`. |
 | `GET /api/matches/:id/chat` | Public | `{messages}` with `id`, `name`, `text`, and `createdAt` |
+| `GET /api/matches/demo/innings-summary` | Public | `{summary}` with the cycle, innings, team, and three highlights, or `null` before the first innings ends |
 | `/ws?matchId=<id>&since=<seq>` | Public WebSocket | `ball`, `leaderboard`, `chat`, and `commentary` event types |
 | `POST /api/matches/:id/ask` | Bearer token | `{question}` → `200` and `{answer}` grounded in the current cycle |
 
@@ -118,7 +120,7 @@ The core app is ready to use or share. The walkthrough includes the fan and admi
 
 ### Phase 9 · Optional enhancements
 
-Reply **Start Phase 9** to approve the optional work. Begin with an **AI innings summary with three highlights**. The proposed scope is to derive the highlights from the recorded deliveries of a completed innings and reuse the existing fact-validation and template fallback approach.
+**Innings highlights are complete.** The live score view shows three facts from the latest completed innings. The provider can select a verified wording, and the app supplies the same facts from a template when needed.
 
 The other optional features are an offline scorecard PWA, wicket push notifications, voice Ask, and Redis-backed live delivery gated by `REDIS_URL` with a single active simulator.
 

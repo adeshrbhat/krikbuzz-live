@@ -10,7 +10,7 @@
 | 6 | Chat and moderation | Complete and verified |
 | 7 | Commentary and Ask the match | Complete and verified |
 | 8 | UI polish, accessibility, integration tests, docs, live load test | Complete and verified |
-| 9 | Conditional enhancements | Innings highlights in progress |
+| 9 | Conditional enhancements | Innings highlights complete and verified |
 
 ## Phase 1 checklist
 
@@ -108,7 +108,9 @@ All 43 tests and the production build passed. The 360 px review verified keyboar
 - [x] Build three verified highlights from the latest completed innings.
 - [x] Show the summary in the score view with a deterministic fallback.
 - [x] Verify grounded phrasing, cycle rollover, caching, and the public endpoint.
-- [ ] Verify the deployed mobile summary against recorded match data.
+- [x] Verify the deployed mobile summary against recorded match data.
+
+All 47 tests and the production build passed. The live endpoint returned three highlights that matched the committed delivery replay. At 360 px, the public score view showed all three without horizontal overflow. [CI](https://github.com/adeshrbhat/krikbuzz-live/actions/runs/52086721464)
 
 The offline scorecard, wicket notifications, voice Ask, and Redis-backed live delivery are separate optional features.
 
